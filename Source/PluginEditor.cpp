@@ -8,7 +8,7 @@ namespace
         auto o = juce::FontOptions (size);
         return juce::Font (bold ? o.withStyle ("Bold") : o);
     }
-    constexpr int editorW = 960, editorH = 600;
+    constexpr int editorW = 1060, editorH = 600;
 }
 
 //==============================================================================
@@ -180,6 +180,7 @@ AuraVocalEditor::AuraVocalEditor (AuraVocalProcessor& p)
       magic    (p.apvts, ParamIDs::magic,    "MAGIC",    u8 ("Um knob faz tudo: gira limpeza, tom, compressão e ambiência juntos. 0 = voz crua, 10 = tratamento completo."), true),
       input    (p.apvts, ParamIDs::input,    "INPUT",    u8 ("Ganho de entrada. Ajuste até o medidor IN ficar no amarelo nos trechos mais fortes.")),
       output   (p.apvts, ParamIDs::output,   "OUTPUT",   u8 ("Volume final do plugin.")),
+      tune     (p.apvts, ParamIDs::tune,     "TUNE",     u8 ("Afinação automática: puxa a voz para a nota certa. Pouco = natural, muito = efeito robótico do trap.")),
       clean    (p.apvts, ParamIDs::clean,    "CLEAN",    u8 ("Corta graves sujos e reduz o ruído do ambiente entre as frases.")),
       deess    (p.apvts, ParamIDs::deess,    "DE-ESS",   u8 ("Suaviza o \"sss\" e o \"ch\" agressivos.")),
       clarity  (p.apvts, ParamIDs::clarity,  "CLARITY",  u8 ("Tira o som abafado (embolado) e deixa a voz mais nítida.")),
@@ -194,7 +195,7 @@ AuraVocalEditor::AuraVocalEditor (AuraVocalProcessor& p)
 {
     setLookAndFeel (&lnf);
 
-    for (auto* k : { &magic, &input, &output, &clean, &deess, &clarity, &warmth, &presence, &air,
+    for (auto* k : { &magic, &input, &output, &tune, &clean, &deess, &clarity, &warmth, &presence, &air,
                      &comp, &density, &reverb, &delay, &mix })
         addAndMakeVisible (*k);
 
@@ -225,6 +226,12 @@ AuraVocalEditor::AuraVocalEditor (AuraVocalProcessor& p)
     delayDivBox.setTooltip ("Tempo do delay em relação ao BPM");
     delayDivAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (p.apvts, ParamIDs::delayDiv, delayDivBox);
     addAndMakeVisible (delayDivBox);
+
+    // tom da afinação
+    tuneKeyBox.addItemList (tuneKeyNames(), 1);
+    tuneKeyBox.setTooltip (u8 ("Tom da música. Cromático funciona em qualquer música; escolher o tom deixa a afinação mais musical."));
+    tuneKeyAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (p.apvts, ParamIDs::tuneKey, tuneKeyBox);
+    addAndMakeVisible (tuneKeyBox);
 
     // bypass
     bypassButton.setClickingTogglesState (true);
@@ -300,6 +307,7 @@ void AuraVocalEditor::paint (juce::Graphics& g)
     g.setColour (AuraColours::panelEdge);
     g.drawRoundedRectangle (mainPanel.toFloat().reduced (0.5f), 10.0f, 1.0f);
 
+    drawSection (g, secTune,    "TUNE");
     drawSection (g, secClean,   "CLEAN");
     drawSection (g, secTone,    "TONE");
     drawSection (g, secControl, "CONTROL");
@@ -309,7 +317,7 @@ void AuraVocalEditor::paint (juce::Graphics& g)
     // fluxo do sinal
     g.setColour (AuraColours::textDim.withAlpha (0.8f));
     g.setFont (font (11.0f, true));
-    g.drawText (u8 ("ENTRADA  →  CLEAN  →  TONE  →  CONTROL  →  SPACE  →  MASTER  →  SAÍDA"),
+    g.drawText (u8 ("ENTRADA  →  CLEAN  →  TUNE  →  TONE  →  CONTROL  →  SPACE  →  MASTER  →  SAÍDA"),
                 0, getHeight() - 34, getWidth(), 20, juce::Justification::centred);
 }
 
@@ -365,7 +373,7 @@ void AuraVocalEditor::resized()
 
     // seções
     const int top = mainPanel.getBottom() + 14, height = 196, gap = 12;
-    const float unit = (float) (getWidth() - 48 - gap * 4) / 11.0f;
+    const float unit = (float) (getWidth() - 48 - gap * 5) / 12.4f;
     int x = 24;
     auto take = [&] (float units)
     {
@@ -374,6 +382,7 @@ void AuraVocalEditor::resized()
         return r;
     };
     secClean   = take (2.0f);
+    secTune    = take (1.4f);
     secTone    = take (4.0f);
     secControl = take (2.0f);
     secSpace   = take (2.0f);
@@ -387,6 +396,8 @@ void AuraVocalEditor::resized()
             k->setBounds (area.removeFromLeft (w).reduced (4, 0));
     };
 
+    layoutKnobs (secTune,    { &tune });
+    tuneKeyBox.setBounds (secTune.getCentreX() - 50, secTune.getBottom() - 38, 100, 24);
     layoutKnobs (secClean,   { &clean, &deess });
     layoutKnobs (secTone,    { &clarity, &warmth, &presence, &air });
     layoutKnobs (secControl, { &comp, &density });

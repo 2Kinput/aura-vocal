@@ -6,6 +6,8 @@ namespace ParamIDs
 {
     inline constexpr const char* input    = "input";
     inline constexpr const char* magic    = "magic";
+    inline constexpr const char* tune     = "tune";
+    inline constexpr const char* tuneKey  = "tuneKey";
     inline constexpr const char* clean    = "clean";
     inline constexpr const char* deess    = "deess";
     inline constexpr const char* clarity  = "clarity";
@@ -21,6 +23,9 @@ namespace ParamIDs
     inline constexpr const char* mix      = "mix";
     inline constexpr const char* bypass   = "bypass";
 }
+
+// Nomes das opções de tom da afinação ("Cromático", "C maior", "C menor", ...)
+juce::StringArray tuneKeyNames();
 
 class AuraVocalProcessor : public juce::AudioProcessor
 {

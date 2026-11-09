@@ -50,7 +50,7 @@ class Freeverb {
     const combT = [1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617], apT = [556, 441, 341, 225];
     this.combs = [0, 1].map((ch) => combT.map((t) => ({ buf: new Float32Array(Math.round((t + ch * spread) * scale)), i: 0, last: 0 })));
     this.aps = [0, 1].map((ch) => apT.map((t) => ({ buf: new Float32Array(Math.round((t + ch * spread) * scale)), i: 0 })));
-    const room = 0.62, damping = 0.45, width = 1, wet = 1 * 3;
+    const room = V.reverbRoom, damping = 0.45, width = V.reverbWidth, wet = 1 * 3;
     this.feedback = room * 0.28 + 0.7;
     this.damp = damping * 0.4;
     this.wet1 = 0.5 * wet * (1 + width);
@@ -86,6 +86,90 @@ class Freeverb {
 
 const BEATS = [1, 0.5, 0.75, 0.25];
 
+// Afinação automática (porte de Source/PitchCorrector.h)
+class PitchCorrector {
+  constructor(fs) {
+    this.fs = fs;
+    this.decim = Math.max(1, Math.round(fs / 11025)); this.dfs = fs / this.decim;
+    this.lp1 = new Biquad(); this.lp2 = new Biquad();
+    this.lp1.set('lp', fs, 1000, 0.54); this.lp2.set('lp', fs, 1000, 1.31);
+    this.detSize = 1024; this.detWin = 512; this.hop = 64;
+    this.det = new Float32Array(this.detSize); this.w = new Float32Array(this.detWin); this.d = new Float32Array(this.detWin / 2 + 2);
+    this.winLen = Math.round(0.040 * fs);
+    this.lineSize = 1; while (this.lineSize < this.winLen * 2 + 8) this.lineSize <<= 1;
+    this.line = [new Float32Array(this.lineSize), new Float32Array(this.lineSize)];
+    this.detPos = 0; this.decimCount = 0; this.hopCount = 0; this.writePos = 0;
+    this.phase = 0; this.curSemis = 0; this.targetSemis = 0; this.smooth = 0.001; this.ratio = 1;
+    this.amount = 0; this.key = 0;
+  }
+  setParams(amount, key) { this.amount = Math.min(1, Math.max(0, amount)); this.key = key | 0; }
+  active() { return this.amount > 0.001; }
+  read(ch, delay) {
+    let rp = this.writePos - delay; while (rp < 0) rp += this.lineSize;
+    const i0 = rp | 0, fr = rp - i0, L = this.line[ch], m = this.lineSize - 1;
+    const a = L[i0 & m], b = L[(i0 + 1) & m];
+    return a + fr * (b - a);
+  }
+  nearest(midi) {
+    if (this.key <= 0) return Math.round(midi);
+    const major = [0, 2, 4, 5, 7, 9, 11], minor = [0, 2, 3, 5, 7, 8, 10];
+    const root = ((this.key - 1) / 2) | 0, scale = (this.key - 1) % 2 === 0 ? major : minor;
+    let best = Math.round(midi), dist = 1e9;
+    const base = Math.floor(midi) - 2;
+    for (let n = base; n <= base + 5; n++) {
+      const pc = (((n - root) % 12) + 12) % 12;
+      if (scale.includes(pc) && Math.abs(n - midi) < dist) { dist = Math.abs(n - midi); best = n; }
+    }
+    return best;
+  }
+  analyse() {
+    const W = this.detWin, w = this.w, d = this.d;
+    let energy = 0;
+    for (let i = 0; i < W; i++) { const v = this.det[(this.detPos - W + i + this.detSize) & (this.detSize - 1)]; w[i] = v; energy += v * v; }
+    let f0 = 0;
+    if (10 * Math.log10(energy / W + 1e-12) > -55) {
+      const minTau = (this.dfs / 1000) | 0, maxTau = Math.min(W / 2, (this.dfs / 70) | 0);
+      let run = 0, found = -1;
+      for (let tau = 1; tau <= maxTau; tau++) {
+        let s = 0; for (let i = 0; i < W - maxTau; i++) { const v = w[i] - w[i + tau]; s += v * v; }
+        run += s; d[tau] = s * tau / (run + 1e-12);
+      }
+      for (let tau = minTau; tau < maxTau; tau++) if (d[tau] < 0.15) { while (tau + 1 < maxTau && d[tau + 1] < d[tau]) tau++; found = tau; break; }
+      if (found > 1) {
+        const a = d[found - 1], b = d[found], c = d[found + 1], den = a - 2 * b + c;
+        const shift = Math.abs(den) > 1e-9 ? Math.max(-1, Math.min(1, 0.5 * (a - c) / den)) : 0;
+        f0 = this.dfs / (found + shift);
+      }
+    }
+    if (f0 > 0) {
+      const midi = 69 + 12 * Math.log2(f0 / 440);
+      this.targetSemis = this.nearest(midi) - midi;
+      const tau = 0.4 * Math.pow(1 - this.amount, 2.5) + 0.001;
+      this.smooth = 1 - Math.exp(-1 / (tau * this.fs));
+    } else {
+      this.targetSemis = 0; this.smooth = 1 - Math.exp(-1 / (0.08 * this.fs));
+    }
+  }
+  process(x) {   // x = [L, R], alterado no lugar
+    const f = this.lp2.process(this.lp1.process(0.5 * (x[0] + x[1]), 0), 0);
+    if (++this.decimCount >= this.decim) {
+      this.decimCount = 0;
+      this.det[this.detPos] = f; this.detPos = (this.detPos + 1) & (this.detSize - 1);
+      if (++this.hopCount >= this.hop) { this.hopCount = 0; this.analyse(); }
+    }
+    this.curSemis += (this.targetSemis - this.curSemis) * this.smooth;
+    this.ratio = Math.pow(2, this.curSemis / 12);
+    this.line[0][this.writePos] = x[0]; this.line[1][this.writePos] = x[1];
+    this.phase += (1 - this.ratio) / this.winLen;
+    if (Math.abs(this.ratio - 1) < 2e-4) this.phase += (0.5 - this.phase) * 0.0005;
+    this.phase -= Math.floor(this.phase);
+    const p2 = this.phase + 0.5 - Math.floor(this.phase + 0.5);
+    const g1 = 0.5 - 0.5 * Math.cos(2 * Math.PI * this.phase), g2 = 1 - g1;
+    for (let ch = 0; ch < 2; ch++) x[ch] = g1 * this.read(ch, 1 + this.phase * this.winLen) + g2 * this.read(ch, 1 + p2 * this.winLen);
+    this.writePos = (this.writePos + 1) & (this.lineSize - 1);
+  }
+}
+
 // Mesmas constantes de "voicing" de Source/VocalChain.h (calibradas por Tests/LiftMatch.cpp)
 const V = {
   hpfMinHz: 40, hpfMaxHz: 160,
@@ -98,8 +182,9 @@ const V = {
   airHz: 8000, airQ: 0.65, airMaxDb: 14,
   magicScale: 1.25,
   compThrBaseDb: -8, compThrSpanDb: 24, compRatioSpan: 4.5, makeupScale: 0.45,
-  reverbWetMax: 0.45, delayWetMax: 0.40, delayFeedback: 0.38,
-  masterDriveDb: 6, ceilingDb: -0.3,
+  reverbWetMax: 1.0, delayWetMax: 1.0, delayFeedback: 0.45,
+  reverbRoom: 0.80, reverbWidth: 0.20, delayWidth: 0.25,
+  masterDriveDb: 4, ceilingDb: -0.3,
 };
 
 class AuraProcessor extends AudioWorkletProcessor {
@@ -123,6 +208,7 @@ class AuraProcessor extends AudioWorkletProcessor {
     this.deessHP.set('hp', fs, V.deessSplitHz, 0.707);
     this.deessBP.set('bp', fs, V.deessDetectHz, 1.2);
     this.levelEnv = 0; this.levelGainDb = 0;
+    this.tuner = new PitchCorrector(fs);
 
     this.reverb = new Freeverb(fs);
     this.delayBuf = [new Float32Array(Math.round(2.5 * fs) + 4), new Float32Array(Math.round(2.5 * fs) + 4)];
@@ -190,6 +276,8 @@ class AuraProcessor extends AudioWorkletProcessor {
       air: s.air * m, comp: s.comp * m, density: s.density * m, reverb: s.reverb * m, delay: s.delay * m,
     };
     this.updateFilters(e);
+    this.tuner.setParams(Math.min(1, (s.tune || 0) * m), s.tuneKey || 0);
+    const tuneOn = this.tuner.active();
 
     this.inGain.setTarget(fromDb(s.inputDb));
     this.outGain.setTarget(fromDb(s.outputDb));
@@ -255,6 +343,9 @@ class AuraProcessor extends AudioWorkletProcessor {
         x[0] *= g; x[1] *= g;
       }
 
+      // TUNE: afinação automática
+      if (tuneOn) this.tuner.process(x);
+
       // CLEAN: de-esser
       {
         hi[0] = this.deessHP.process(x[0], 0); hi[1] = this.deessHP.process(x[1], 1);
@@ -304,11 +395,13 @@ class AuraProcessor extends AudioWorkletProcessor {
       const rw = this.reverbWet.next(), dw = this.delayWet.next();
       delayed[0] = this.readDelay(0, this.delayTime);
       delayed[1] = this.readDelay(1, this.delayTime);
+      const dMid = 0.5 * (delayed[0] + delayed[1]);
+      const dOut0 = dMid + V.delayWidth * (delayed[0] - dMid), dOut1 = dMid + V.delayWidth * (delayed[1] - dMid);
       for (let ch = 0; ch < 2; ch++) {
         this.rev[ch][i] = this.reverbSendHP.process(x[ch], ch) * rw;
         const fb = this.delayLP.process(this.delayHP.process(delayed[1 - ch], ch), ch);
         this.delayBuf[ch][this.delayPos] = (ch === 0 ? x[ch] : 0) + V.delayFeedback * fb;
-        work[ch][i] = x[ch] + delayed[ch] * dw;
+        work[ch][i] = x[ch] + (ch === 0 ? dOut0 : dOut1) * dw;
       }
       this.delayPos = (this.delayPos + 1) % size;
     }

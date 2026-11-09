@@ -12,6 +12,7 @@ Entrada → **CLEAN** → **TONE** → **CONTROL** → **SPACE** → **MASTER** 
 | —       | MAGIC    | Escala a cadeia inteira de uma vez: 0 = voz crua, 10 = tratamento completo |
 | CLEAN   | Clean    | Passa-altas de 4ª ordem (40–160 Hz) + expansor que reduz o ruído entre frases |
 | CLEAN   | De-Ess   | De-esser em banda dividida (detecta 6,5 kHz, atenua acima de 4,5 kHz) |
+| TUNE    | Tune + Tom | Afinação automática (YIN + deslocador de pitch). Pouco = natural, máximo = efeito robótico. Tom: cromático ou qualquer tom maior/menor |
 | TONE    | Clarity  | Corte em 350 Hz (som embolado) + leve realce em 2,2 kHz |
 | TONE    | Warmth   | Shelf de graves em 180 Hz |
 | TONE    | Presence | Realce em 4,5 kHz |
@@ -33,6 +34,8 @@ Pasta `web/` (publicada em https://aura-vocal-weld.vercel.app): a mesma cadeia r
 
 ## Calibração
 
+`Tests/LiftDeep.cpp` compara versões alinhadas no tempo (curva de EQ, compressão, afinação, ecos, reverb, estéreo),
+`Tests/HostRender.cpp` processa arquivos pelo VST3 instalado (como uma DAW) e
 `Tests/LiftAnalyze.cpp` mede a diferença entre gravações de referência antes/depois (espectro, volume, dinâmica,
 ruído, estéreo, sibilância) e `Tests/LiftMatch.cpp` ajusta knobs e constantes de voicing do AURA para chegar ao mesmo
 resultado. As constantes calibradas ficam em `Voicing` (`Source/VocalChain.h`) e em `V` (`web/aura-worklet.js`).

@@ -2,10 +2,10 @@ import { PRESETS } from './presets.js';
 
 // ---------- estado ----------
 const DEFAULTS = {
-  inputDb: 0, outputDb: 0, mix: 1, bypass: false, bpm: 120,
+  inputDb: 0, outputDb: 0, mix: 1, bypass: false, bpm: 120, tuneKey: 0,
   ...PRESETS[0].values,   // preset Padrão (calibrado)
 };
-const STORE_KEY = 'aura-vocal-settings-v2';   // v2: novo voicing calibrado
+const STORE_KEY = 'aura-vocal-settings-v3';   // v3: TUNE e presets por demo
 let settings = { ...DEFAULTS };
 let presetIndex = 0;
 try {
@@ -180,6 +180,7 @@ add('inputSlot', { key: 'inputDb', name: 'INPUT', min: -24, max: 24, format: db,
 add('outputSlot', { key: 'outputDb', name: 'OUTPUT', min: -24, max: 24, format: db, tip: 'Volume final.' });
 add('secClean', { key: 'clean', name: 'CLEAN', tip: 'Corta graves sujos e reduz o ruído do ambiente entre as frases.' });
 add('secClean', { key: 'deess', name: 'DE-ESS', tip: 'Suaviza o "sss" e o "ch" agressivos.' });
+add('secTune', { key: 'tune', name: 'TUNE', tip: 'Afinação automática: puxa a voz para a nota certa. Pouco = natural, muito = efeito robótico do trap.' });
 add('secTone', { key: 'clarity', name: 'CLARITY', tip: 'Tira o som abafado (embolado) e deixa a voz mais nítida.' });
 add('secTone', { key: 'warmth', name: 'WARMTH', tip: 'Dá corpo e calor nos graves da voz.' });
 add('secTone', { key: 'presence', name: 'PRESENCE', tip: 'Traz a voz pra frente da mix.' });
@@ -193,6 +194,15 @@ add('secMaster', { key: 'mix', name: 'MIX', tip: 'Mistura entre a voz original e
 const presetSel = document.getElementById('preset');
 PRESETS.forEach((p, i) => presetSel.add(new Option(p.name, i)));
 presetSel.value = presetIndex;
+
+const keySel = document.getElementById('tuneKey');
+keySel.add(new Option('Cromático', 0));
+['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'].forEach((n, i) => {
+  keySel.add(new Option(`${n} maior`, 1 + i * 2));
+  keySel.add(new Option(`${n} menor`, 2 + i * 2));
+});
+keySel.value = settings.tuneKey || 0;
+keySel.addEventListener('change', () => { settings.tuneKey = +keySel.value; pushSettings(); save(); });
 
 const delaySel = document.getElementById('delayDiv');
 delaySel.value = settings.delayDiv;

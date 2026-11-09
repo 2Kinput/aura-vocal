@@ -27,6 +27,14 @@ void VocalChain::prepareFixedFilters()
     delayLP.set (Biquad::LowPass, fs, 4500.0, 0.707);
     deessHP.set (Biquad::HighPass, fs, voicing.deessSplitHz, 0.707);
     deessBP.set (Biquad::BandPass, fs, voicing.deessDetectHz, 1.2);
+
+    juce::Reverb::Parameters rp;
+    rp.roomSize = voicing.reverbRoom;
+    rp.damping  = 0.45f;
+    rp.width    = voicing.reverbWidth;
+    rp.wetLevel = 1.0f;
+    rp.dryLevel = 0.0f;
+    reverb.setParameters (rp);
 }
 
 void VocalChain::prepare (double sampleRate, int maxBlockSize)
@@ -38,15 +46,8 @@ void VocalChain::prepare (double sampleRate, int maxBlockSize)
     delayBuffer.setSize (2, (int) (maxDelaySeconds * fs) + 4);
 
     reverb.setSampleRate (fs);
-    juce::Reverb::Parameters rp;
-    rp.roomSize = 0.62f;
-    rp.damping  = 0.45f;
-    rp.width    = 1.0f;
-    rp.wetLevel = 1.0f;
-    rp.dryLevel = 0.0f;
-    reverb.setParameters (rp);
-
     prepareFixedFilters();
+    tuner.prepare (fs);
 
     for (auto* v : { &inGain, &outGain, &mixAmt, &bypassAmt, &reverbWet, &delayWet })
         v->reset (fs, 0.05);
@@ -62,6 +63,7 @@ void VocalChain::reset()
         b->reset();
 
     reverb.reset();
+    tuner.reset();
     delayBuffer.clear();
     delayWritePos = 0;
     delayTimeSmoothed = 0.0f;
@@ -130,8 +132,11 @@ void VocalChain::process (juce::AudioBuffer<float>& buffer, const ChainSettings&
     e.clean    *= m;  e.deess   *= m;  e.clarity *= m;  e.warmth *= m;
     e.presence *= m;  e.air     *= m;  e.comp    *= m;  e.density *= m;
     e.reverb   *= m;  e.delay   *= m;
+    e.tune      = juce::jmin (1.0f, s.tune * m);
 
     updateFilters (e);
+    tuner.setParams (e.tune, s.tuneKey);
+    const bool tuneOn = tuner.isActive();
 
     inGain.setTargetValue (fromDb (s.inputDb));
     outGain.setTargetValue (fromDb (s.outputDb));
@@ -218,6 +223,10 @@ void VocalChain::process (juce::AudioBuffer<float>& buffer, const ChainSettings&
             for (int ch = 0; ch < numChannels; ++ch) x[ch] *= g;
         }
 
+        // ---------- TUNE: afinação automática ----------
+        if (tuneOn)
+            tuner.process (x, numChannels);
+
         // ---------- CLEAN: de-esser ----------
         {
             float hi[2];
@@ -300,6 +309,12 @@ void VocalChain::process (juce::AudioBuffer<float>& buffer, const ChainSettings&
         float delayed[2] = { 0.0f, 0.0f };
         for (int ch = 0; ch < numChannels; ++ch)
             delayed[ch] = readDelay (ch, delayTimeSmoothed);
+        float delayedOut[2] = { delayed[0], delayed[1] };
+        if (numChannels == 2)
+        {
+            const float mid = 0.5f * (delayed[0] + delayed[1]);
+            for (int ch = 0; ch < 2; ++ch) delayedOut[ch] = mid + v.delayWidth * (delayed[ch] - mid);
+        }
 
         for (int ch = 0; ch < numChannels; ++ch)
         {
@@ -310,7 +325,7 @@ void VocalChain::process (juce::AudioBuffer<float>& buffer, const ChainSettings&
             const float input = (ch == 0 || numChannels == 1) ? x[ch] : 0.0f;   // ping-pong começa na esquerda
             delayBuffer.setSample (ch, delayWritePos, input + v.delayFeedback * fb);
 
-            x[ch] += delayed[ch] * dw;
+            x[ch] += delayedOut[ch] * dw;
             buffer.setSample (ch, i, x[ch]);
         }
 

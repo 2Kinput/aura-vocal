@@ -52,7 +52,7 @@ endif()
 target_link_libraries(AuraDspTest PRIVATE juce::juce_audio_basics juce::juce_recommended_config_flags)
 
 # Análise antes/depois e calibração
-foreach (tool LiftAnalyze LiftMatch)
+foreach (tool LiftAnalyze LiftMatch LiftDeep)
     juce_add_console_app(${tool} PRODUCT_NAME "${tool}")
     target_compile_definitions(${tool} PRIVATE JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
     if (MSVC)
@@ -61,6 +61,16 @@ foreach (tool LiftAnalyze LiftMatch)
     target_link_libraries(${tool} PRIVATE juce::juce_audio_formats juce::juce_dsp juce::juce_recommended_config_flags)
 endforeach()
 target_sources(LiftAnalyze PRIVATE Tests/LiftAnalyze.cpp)
+target_sources(LiftDeep PRIVATE Tests/LiftDeep.cpp)
+
+# Mini-host: processa arquivos pelo VST3 instalado
+juce_add_console_app(HostRender PRODUCT_NAME "HostRender")
+target_sources(HostRender PRIVATE Tests/HostRender.cpp)
+target_compile_definitions(HostRender PRIVATE JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0 JUCE_PLUGINHOST_VST3=1)
+if (MSVC)
+    target_compile_options(HostRender PRIVATE /utf-8)
+endif()
+target_link_libraries(HostRender PRIVATE juce::juce_audio_processors juce::juce_audio_formats juce::juce_recommended_config_flags)
 target_sources(LiftMatch PRIVATE Tests/LiftMatch.cpp Source/VocalChain.cpp)
 
 # Gerador de ícones (Resources/icon.png, icon.ico e web/icon-*.png)

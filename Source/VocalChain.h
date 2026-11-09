@@ -2,12 +2,15 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <atomic>
 #include "Biquad.h"
+#include "PitchCorrector.h"
 
 // Valores de controle já lidos dos parâmetros (0..1 para "quantidades").
 struct ChainSettings
 {
     float inputDb  = 0.0f;
     float magic    = 0.7f;
+    float tune     = 0.0f;   // afinação automática (0 = desligada)
+    int   tuneKey  = 0;      // 0 = cromático; 1..24 = C maior, C menor, C# maior...
     float clean    = 0.5f;
     float deess    = 0.4f;
     float clarity  = 0.4f;
@@ -45,9 +48,10 @@ struct Voicing
     // CONTROL
     float compThrBaseDb = -8.0f, compThrSpanDb = 24.0f, compRatioSpan = 4.5f, makeupScale = 0.45f;
     // SPACE
-    float reverbWetMax = 0.45f, delayWetMax = 0.40f, delayFeedback = 0.38f;
+    float reverbWetMax = 1.0f, delayWetMax = 1.0f, delayFeedback = 0.45f;
+    float reverbRoom = 0.80f, reverbWidth = 0.20f, delayWidth = 0.25f;   // largura 0 = centro (mono), 1 = estéreo total
     // MASTER: ganho final no limitador (escala com o MAGIC) e teto de pico
-    float masterDriveDb = 6.0f;
+    float masterDriveDb = 4.0f;
     float ceilingDb = -0.3f;
 };
 
@@ -81,6 +85,9 @@ private:
     float gateEnv = 0.0f, gateGainDb = 0.0f;
     float deessEnv = 0.0f, deessGrDb = 0.0f;
     float levelEnv = 0.0f, levelGainDb = 0.0f;
+
+    // TUNE
+    PitchCorrector tuner;
 
     // TONE
     Biquad clarityCut, warmShelf, presencePeak, airShelf;

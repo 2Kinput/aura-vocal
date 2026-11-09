@@ -15,6 +15,22 @@ namespace
             juce::AudioParameterFloatAttributes().withStringFromValueFunction (percentText));
     }
 
+    std::unique_ptr<juce::AudioParameterFloat> gainDb (const char* id, const char* name);
+}
+
+juce::StringArray tuneKeyNames()
+{
+    juce::StringArray names { juce::String::fromUTF8 ("Cromático") };
+    for (auto* n : { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" })
+    {
+        names.add (juce::String (n) + " maior");
+        names.add (juce::String (n) + " menor");
+    }
+    return names;
+}
+
+namespace
+{
     std::unique_ptr<juce::AudioParameterFloat> gainDb (const char* id, const char* name)
     {
         return std::make_unique<juce::AudioParameterFloat> (
@@ -32,6 +48,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout AuraVocalProcessor::createLa
     layout.add (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { ParamIDs::magic, 1 }, "Magic", juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), p.magic,
         juce::AudioParameterFloatAttributes().withStringFromValueFunction (magicText)));
+    layout.add (amount (ParamIDs::tune,     "Tune",     p.tune));
+    layout.add (std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID { ParamIDs::tuneKey, 1 }, "Tune Key", tuneKeyNames(), 0));
     layout.add (amount (ParamIDs::clean,    "Clean",    p.clean));
     layout.add (amount (ParamIDs::deess,    "De-Ess",   p.deess));
     layout.add (amount (ParamIDs::clarity,  "Clarity",  p.clarity));
@@ -88,6 +107,8 @@ void AuraVocalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     ChainSettings s;
     s.inputDb  = get (ParamIDs::input);
     s.magic    = get (ParamIDs::magic);
+    s.tune     = get (ParamIDs::tune);
+    s.tuneKey  = (int) get (ParamIDs::tuneKey);
     s.clean    = get (ParamIDs::clean);
     s.deess    = get (ParamIDs::deess);
     s.clarity  = get (ParamIDs::clarity);
@@ -131,6 +152,7 @@ void AuraVocalProcessor::setCurrentProgram (int index)
     };
 
     set (ParamIDs::magic,    p.magic);
+    set (ParamIDs::tune,     p.tune);
     set (ParamIDs::clean,    p.clean);
     set (ParamIDs::deess,    p.deess);
     set (ParamIDs::clarity,  p.clarity);

@@ -63,9 +63,10 @@ private:
     AuraLookAndFeel lnf;
     juce::TooltipWindow tooltips { this, 600 };
 
-    Knob magic, input, output, clean, deess, clarity, warmth, presence, air, comp, density, reverb, delay, mix;
+    Knob magic, input, output, tune, clean, deess, clarity, warmth, presence, air, comp, density, reverb, delay, mix;
 
-    juce::ComboBox presetBox, delayDivBox;
+    juce::ComboBox presetBox, delayDivBox, tuneKeyBox;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> tuneKeyAttachment;
     juce::TextButton prevPreset { "<" }, nextPreset { ">" }, bypassButton { "BYPASS" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> delayDivAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAttachment;
@@ -74,7 +75,7 @@ private:
     LevelMeter inMeter { "IN" }, outMeter { "OUT" };
 
     juce::Image background;
-    juce::Rectangle<int> secClean, secTone, secControl, secSpace, secMaster, mainPanel;
+    juce::Rectangle<int> secTune, secClean, secTone, secControl, secSpace, secMaster, mainPanel;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AuraVocalEditor)
 };
