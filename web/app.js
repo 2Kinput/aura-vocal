@@ -2,10 +2,10 @@ import { PRESETS } from './presets.js';
 
 // ---------- estado ----------
 const DEFAULTS = {
-  inputDb: 0, magic: 0.7, clean: 0.5, deess: 0.4, clarity: 0.4, warmth: 0.3, presence: 0.5, air: 0.4,
-  comp: 0.5, density: 0.3, reverb: 0.25, delay: 0.15, delayDiv: 2, outputDb: 0, mix: 1, bypass: false, bpm: 120,
+  inputDb: 0, outputDb: 0, mix: 1, bypass: false, bpm: 120,
+  ...PRESETS[0].values,   // preset Padrão (calibrado)
 };
-const STORE_KEY = 'aura-vocal-settings-v1';
+const STORE_KEY = 'aura-vocal-settings-v2';   // v2: novo voicing calibrado
 let settings = { ...DEFAULTS };
 let presetIndex = 0;
 try {

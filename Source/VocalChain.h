@@ -34,17 +34,20 @@ struct Voicing
     float gateBaseDb = -62.0f, gateSpanDb = 22.0f, gateRangeDb = 18.0f;
     float deessDetectHz = 6500.0f, deessSplitHz = 4500.0f, deessThrBaseDb = -14.0f, deessThrSpanDb = 22.0f;
     // Nivelador automático (escala com o MAGIC)
-    float levelTargetDb = -20.0f, levelMaxGainDb = 20.0f;
+    float levelTargetDb = -17.0f, levelMaxGainDb = 20.0f;
     // TONE
-    float clarityHz = 1400.0f, clarityQ = 0.8f, clarityMaxDb = -6.0f;
-    float warmthHz = 220.0f, warmthMaxDb = 6.0f;
-    float presenceHz = 4500.0f, presenceQ = 0.9f, presenceMaxDb = 6.0f;
-    float airHz = 8000.0f, airQ = 0.5f, airMaxDb = 14.0f;
+    float clarityHz = 2500.0f, clarityQ = 0.8f, clarityMaxDb = -6.0f;
+    float warmthHz = 400.0f, warmthMaxDb = 6.0f;
+    float presenceHz = 6500.0f, presenceQ = 0.9f, presenceMaxDb = 6.0f;
+    float airHz = 8000.0f, airQ = 0.65f, airMaxDb = 14.0f;
+    // MAGIC: no 8 a cadeia fica exatamente como calibrada; no 10 vai 25% além
+    float magicScale = 1.25f;
     // CONTROL
     float compThrBaseDb = -8.0f, compThrSpanDb = 24.0f, compRatioSpan = 4.5f, makeupScale = 0.45f;
     // SPACE
     float reverbWetMax = 0.45f, delayWetMax = 0.40f, delayFeedback = 0.38f;
-    // MASTER
+    // MASTER: ganho final no limitador (escala com o MAGIC) e teto de pico
+    float masterDriveDb = 6.0f;
     float ceilingDb = -0.3f;
 };
 

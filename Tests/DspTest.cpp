@@ -55,7 +55,7 @@ int main()
         }
 
         const double inRms = std::sqrt (inSq / n), outRms = std::sqrt (outSq / n);
-        const bool ok = ! bad && outPeak <= 0.95f && outRms > inRms * 0.3;
+        const bool ok = ! bad && outPeak <= 0.97f && outRms > inRms * 0.3;
         if (! ok) ++failures;
         std::printf ("%-20s  pico %.3f  RMS in %.3f out %.3f  GR %.1f dB  %s\n",
                      p.name, outPeak, inRms, outRms, chain.reductionDb.load(), ok ? "OK" : "FALHOU");

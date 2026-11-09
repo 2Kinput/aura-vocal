@@ -91,14 +91,15 @@ const V = {
   hpfMinHz: 40, hpfMaxHz: 160,
   gateBaseDb: -62, gateSpanDb: 22, gateRangeDb: 18,
   deessDetectHz: 6500, deessSplitHz: 4500, deessThrBaseDb: -14, deessThrSpanDb: 22,
-  levelTargetDb: -20, levelMaxGainDb: 20,
-  clarityHz: 1400, clarityQ: 0.8, clarityMaxDb: -6,
-  warmthHz: 220, warmthMaxDb: 6,
-  presenceHz: 4500, presenceQ: 0.9, presenceMaxDb: 6,
-  airHz: 8000, airQ: 0.5, airMaxDb: 14,
+  levelTargetDb: -17, levelMaxGainDb: 20,
+  clarityHz: 2500, clarityQ: 0.8, clarityMaxDb: -6,
+  warmthHz: 400, warmthMaxDb: 6,
+  presenceHz: 6500, presenceQ: 0.9, presenceMaxDb: 6,
+  airHz: 8000, airQ: 0.65, airMaxDb: 14,
+  magicScale: 1.25,
   compThrBaseDb: -8, compThrSpanDb: 24, compRatioSpan: 4.5, makeupScale: 0.45,
   reverbWetMax: 0.45, delayWetMax: 0.40, delayFeedback: 0.38,
-  ceilingDb: -0.3,
+  masterDriveDb: 6, ceilingDb: -0.3,
 };
 
 class AuraProcessor extends AudioWorkletProcessor {
@@ -183,7 +184,7 @@ class AuraProcessor extends AudioWorkletProcessor {
       this.dry[1][i] = inR ? inR[i] : 0;
     }
 
-    const s = this.s, m = s.magic;
+    const s = this.s, m = s.magic * V.magicScale;
     const e = {
       clean: s.clean * m, deess: s.deess * m, clarity: s.clarity * m, warmth: s.warmth * m, presence: s.presence * m,
       air: s.air * m, comp: s.comp * m, density: s.density * m, reverb: s.reverb * m, delay: s.delay * m,
@@ -197,7 +198,8 @@ class AuraProcessor extends AudioWorkletProcessor {
     this.reverbWet.setTarget(V.reverbWetMax * e.reverb);
     this.delayWet.setTarget(V.delayWetMax * e.delay);
 
-    const levelAmt = m;
+    const levelAmt = Math.min(1, m);
+    const driveGain = fromDb(V.masterDriveDb * Math.min(1, m));
     const gateThr = V.gateBaseDb + V.gateSpanDb * e.clean;
     const gateRange = V.gateRangeDb * Math.min(1, e.clean * 2);
     const deessThr = V.deessThrBaseDb - V.deessThrSpanDb * e.deess;
@@ -316,8 +318,8 @@ class AuraProcessor extends AudioWorkletProcessor {
     // MASTER
     for (let i = 0; i < n; i++) {
       const mx = this.mixAmt.next(), og = this.outGain.next(), bp = this.bypassAmt.next();
-      const y0 = (this.dry[0][i] * (1 - mx) + (work[0][i] + this.rev[0][i]) * mx) * og;
-      const y1 = (this.dry[1][i] * (1 - mx) + (work[1][i] + this.rev[1][i]) * mx) * og;
+      const y0 = (this.dry[0][i] * (1 - mx) + (work[0][i] + this.rev[0][i]) * mx * driveGain) * og;
+      const y1 = (this.dry[1][i] * (1 - mx) + (work[1][i] + this.rev[1][i]) * mx * driveGain) * og;
       const pk = Math.max(Math.abs(y0), Math.abs(y1));
       if (pk * this.limGain > ceiling) this.limGain = ceiling / pk;
       else this.limGain = 1 + limRel * (this.limGain - 1);

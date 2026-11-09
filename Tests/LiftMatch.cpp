@@ -2,6 +2,7 @@
 // Uso: LiftMatch <pasta com exN-antes.mp3 / exN-depois.mp3> [pasta de saída para WAVs]
 #include "Analysis.h"
 #include "../Source/VocalChain.h"
+#include "../Source/Presets.h"
 #include <cstdio>
 #include <functional>
 
@@ -22,7 +23,7 @@ struct Param
 static void applyParams (const std::vector<Param>& p, ChainSettings& s, Voicing& v)
 {
     auto get = [&] (const char* n) { for (auto& x : p) if (std::strcmp (x.name, n) == 0) return x.value; jassertfalse; return 0.0f; };
-    s.magic = 1.0f;
+    s.magic = 0.8f;   // com magicScale 1.25 os knobs valem exatamente o valor otimizado
     s.clean = get ("clean"); s.deess = get ("deess"); s.clarity = get ("clarity"); s.warmth = get ("warmth");
     s.presence = get ("presence"); s.air = get ("air"); s.comp = get ("comp"); s.density = get ("density");
     s.reverb = get ("reverb"); s.delay = get ("delay"); s.outputDb = get ("outputDb");
@@ -93,6 +94,40 @@ int main (int argc, char** argv)
         if (after.getNumSamples() > maxLen) after.setSize (2, maxLen, true);
         ex.fBefore = analyse (ex.before, ex.sr);
         ex.fAfter  = analyse (after, srB);
+    }
+
+    // Modo "eval": mede o preset Padrão de fábrica (com o voicing atual) contra as referências
+    if (argc > 3 && juce::String (argv[3]) == "eval")
+    {
+        const auto& p = factoryPresets[0];
+        ChainSettings s;
+        s.magic = p.magic; s.clean = p.clean; s.deess = p.deess; s.clarity = p.clarity; s.warmth = p.warmth;
+        s.presence = p.presence; s.air = p.air; s.comp = p.comp; s.density = p.density;
+        s.reverb = p.reverb; s.delay = p.delay; s.delayDiv = p.delayDiv; s.bpm = 120;
+        float total = 0;
+        for (size_t i = 0; i < examples.size(); ++i)
+        {
+            auto out = runChain (examples[i], s, Voicing());
+            auto f = analyse (out, examples[i].sr);
+            auto l = lossFor (examples[i], f);
+            total += l.total();
+            const auto& r = examples[i].fAfter;
+            std::printf ("ex%d  erro %.2f (tom %.2f) | RMS %.1f/%.1f  pico %.1f/%.1f  crest %.1f/%.1f  faixa %.1f/%.1f  side %.1f/%.1f  sibil %.1f/%.1f\n",
+                         (int) i + 1, l.total(), l.tone, f.rmsDb, r.rmsDb, f.peakDb, r.peakDb, f.crestDb, r.crestDb,
+                         f.loudP95 - f.loudP50, r.loudP95 - r.loudP50, f.sideRatioDb, r.sideRatioDb, f.sibilanceDb, r.sibilanceDb);
+            if (outDir != juce::File())
+            {
+                outDir.createDirectory();
+                auto file = outDir.getChildFile ("ex" + juce::String ((int) i + 1) + "-aura-padrao.wav");
+                file.deleteFile();
+                std::unique_ptr<juce::OutputStream> stream = file.createOutputStream();
+                juce::WavAudioFormat wav;
+                if (auto w = wav.createWriterFor (stream, juce::AudioFormatWriterOptions().withSampleRate (examples[i].sr).withNumChannels (2).withBitsPerSample (16)))
+                    w->writeFromAudioSampleBuffer (out, 0, out.getNumSamples());
+            }
+        }
+        std::printf ("erro total do Padrão: %.2f (calibração: 23.97, AURA antigo: 61.88)\n", total);
+        return 0;
     }
 
     std::vector<Param> params = {

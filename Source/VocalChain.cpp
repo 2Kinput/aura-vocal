@@ -125,7 +125,7 @@ void VocalChain::process (juce::AudioBuffer<float>& buffer, const ChainSettings&
     const auto& v = voicing;
 
     // O MAGIC escala a cadeia inteira: 0 = voz crua, 1 = tratamento completo.
-    const float m = s.magic;
+    const float m = s.magic * v.magicScale;
     ChainSettings e = s;
     e.clean    *= m;  e.deess   *= m;  e.clarity *= m;  e.warmth *= m;
     e.presence *= m;  e.air     *= m;  e.comp    *= m;  e.density *= m;
@@ -145,7 +145,7 @@ void VocalChain::process (juce::AudioBuffer<float>& buffer, const ChainSettings&
         dryBuffer.copyFrom (ch, 0, buffer, ch, 0, numSamples);
 
     // Parâmetros de dinâmica (o expansor atua depois do nivelador, então os limiares são relativos à voz nivelada)
-    const float levelAmt  = m;
+    const float levelAmt  = juce::jmin (1.0f, m);
     const float gateThr   = v.gateBaseDb + v.gateSpanDb * e.clean;
     const float gateRange = v.gateRangeDb * juce::jmin (1.0f, e.clean * 2.0f);
     const float deessThr  = v.deessThrBaseDb - v.deessThrSpanDb * e.deess;
@@ -155,6 +155,7 @@ void VocalChain::process (juce::AudioBuffer<float>& buffer, const ChainSettings&
     const float makeup    = -compThr * (1.0f - 1.0f / compRatio) * v.makeupScale * juce::jmin (1.0f, e.comp * 3.0f);
     const float drive     = 1.0f + 4.0f * e.density;
     const float ceiling   = fromDb (v.ceilingDb);
+    const float driveGain = fromDb (v.masterDriveDb * juce::jmin (1.0f, m));
 
     const float lvlAvg = coef (300.0f), lvlSlew = coef (250.0f);
     const float gAtk = coef (1.0f),  gRel = coef (120.0f);
@@ -337,7 +338,7 @@ void VocalChain::process (juce::AudioBuffer<float>& buffer, const ChainSettings&
         for (int ch = 0; ch < numChannels; ++ch)
         {
             const float dry = dryBuffer.getSample (ch, i);
-            y[ch] = (dry * (1.0f - mx) + buffer.getSample (ch, i) * mx) * og;
+            y[ch] = (dry * (1.0f - mx) + buffer.getSample (ch, i) * mx * driveGain) * og;
             pk = juce::jmax (pk, std::abs (y[ch]));
         }
 
