@@ -1,0 +1,142 @@
+:root {
+  --gold: #d4ac5e;
+  --gold-dark: #8a6a2c;
+  --text: #e8e4dc;
+  --dim: #8b8780;
+  --panel: #121214;
+  --edge: #2c2b2e;
+  --bg: #08080a;
+  --font: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body { margin: 0; min-height: 100%; }
+
+body {
+  background: radial-gradient(1200px 700px at 50% -10%, #1d1b18 0%, var(--bg) 60%) fixed, var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  display: flex;
+  justify-content: center;
+  padding: 24px 16px;
+}
+
+.device {
+  position: relative;
+  width: 100%;
+  max-width: 980px;
+  padding: 18px 24px 14px;
+  border-radius: 14px;
+  background:
+    repeating-linear-gradient(0deg, rgba(255,255,255,.018) 0 1px, rgba(0,0,0,.03) 1px 2px, transparent 2px 3px),
+    linear-gradient(180deg, #222225, #0d0d0f);
+  box-shadow: 0 30px 80px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.06);
+  border: 1px solid #000;
+}
+
+.screw { position: absolute; width: 10px; height: 10px; border-radius: 50%;
+  background: linear-gradient(135deg, #6a6a70, #1a1a1c); box-shadow: inset 0 0 0 1px rgba(0,0,0,.5); }
+.screw::after { content: ""; position: absolute; left: 1px; right: 1px; top: 4px; height: 1.2px; background: rgba(0,0,0,.7); transform: rotate(-45deg); }
+.screw.tl { top: 8px; left: 8px; } .screw.tr { top: 8px; right: 8px; }
+.screw.bl { bottom: 8px; left: 8px; } .screw.br { bottom: 8px; right: 8px; }
+
+/* topo */
+.topbar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; }
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand img { border-radius: 8px; }
+.brand strong { color: var(--gold); font-size: 26px; letter-spacing: .5px; display: block; line-height: 1; }
+.brand small { color: var(--dim); font-size: 10px; font-weight: 700; letter-spacing: 1.2px; }
+
+.presets { display: flex; gap: 6px; align-items: center; }
+#preset { width: 300px; }
+
+select, .btn, input[type="number"] {
+  font: 700 13px var(--font);
+  color: var(--text);
+  background: #0b0b0c;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  height: 32px;
+}
+select { padding: 0 10px; text-align: center; text-align-last: center; cursor: pointer; }
+select:focus-visible, .btn:focus-visible, .knob:focus-visible, input:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+.btn { padding: 0 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; color: var(--dim); white-space: nowrap; }
+.btn:hover:not(:disabled) { border-color: var(--gold-dark); color: var(--text); }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn.icon { width: 32px; justify-content: center; padding: 0; font-size: 18px; }
+.btn.gold { color: #1b1406; background: linear-gradient(180deg, #e7c47a, #b88d3f); border-color: #6e5019; }
+.btn.gold:hover:not(:disabled) { color: #000; }
+.btn.active { color: var(--gold); border-color: var(--gold-dark); }
+.btn.rec { color: var(--text); }
+.btn.rec::first-letter { color: #e0453a; }
+.btn.rec.recording, .btn.rec.recording:hover { color: #fff; background: #7a1c16; border-color: #e0453a; animation: recPulse 1.2s ease-in-out infinite; }
+@keyframes recPulse { 50% { background: #a3261d; } }
+@media (prefers-reduced-motion: reduce) { .btn.rec.recording { animation: none; } }
+.bypass { justify-self: end; width: 110px; justify-content: center; }
+.btn.bypass[aria-pressed="true"], .btn.bypass[aria-pressed="true"]:hover { color: #e0453a; border-color: #7a2520; background: #1a0b0a; }
+
+/* fonte de áudio */
+.transport { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 10px; }
+.bpm { color: var(--dim); font: 700 12px var(--font); display: inline-flex; align-items: center; gap: 6px; }
+.bpm input { width: 64px; padding: 0 6px; text-align: center; }
+.status { color: var(--dim); font-size: 12px; margin-left: auto; }
+
+/* painel principal */
+.main-panel {
+  display: grid;
+  grid-template-columns: 300px 1fr 290px;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 10px;
+  background: rgba(0,0,0,.35);
+  border: 1px solid var(--edge);
+}
+.vu-wrap canvas { width: 100%; height: auto; display: block; }
+.magic-wrap { display: flex; justify-content: center; }
+.io { display: grid; grid-template-columns: 30px 1fr 1fr 30px; align-items: center; gap: 6px; }
+.meter { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.meter span { color: var(--dim); font: 700 11px var(--font); }
+.leds { width: 30px; height: 212px; background: #070708; border-radius: 4px; padding: 5px; display: flex; flex-direction: column-reverse; gap: 1.5px; }
+.leds i { flex: 1; border-radius: 1px; opacity: .12; }
+.leds i.on { opacity: 1; }
+
+/* seções */
+.sections { display: grid; grid-template-columns: 2fr 4fr 2fr 2fr 1fr; gap: 12px; margin-top: 14px; }
+.section { background: rgba(18,18,20,.92); border: 1px solid var(--edge); border-radius: 8px; padding-bottom: 12px; display: flex; flex-direction: column; align-items: center; }
+.section h2 { margin: 0 14px; padding: 9px 0; width: calc(100% - 28px); text-align: center; font: 700 12px var(--font); letter-spacing: 1px; color: var(--gold); border-bottom: 1px solid var(--edge); }
+.knobs { display: flex; justify-content: space-around; width: 100%; padding-top: 12px; }
+.small-select { height: 26px; width: 80px; margin-top: 6px; font-size: 13px; }
+
+/* knobs */
+.knob-box { display: flex; flex-direction: column; align-items: center; user-select: none; -webkit-user-select: none; min-width: 64px; }
+.knob { cursor: ns-resize; touch-action: none; border-radius: 50%; }
+.knob svg { display: block; overflow: visible; }
+.knob-name { margin-top: 6px; font: 700 12.5px var(--font); color: var(--text); letter-spacing: .3px; }
+.knob-value { font: 11px var(--font); color: var(--dim); min-height: 14px; }
+.knob-box.magic .knob-name { color: var(--gold); font-size: 18px; margin-top: 0; }
+
+.flow { text-align: center; color: rgba(139,135,128,.8); font: 700 11px var(--font); letter-spacing: .5px; padding: 12px 0 4px; }
+
+/* celular / tela estreita */
+@media (max-width: 860px) {
+  body { padding: 12px 8px; }
+  .device { padding: 16px 14px 10px; }
+  .topbar { grid-template-columns: 1fr auto; }
+  .presets { grid-column: 1 / -1; grid-row: 2; justify-content: center; }
+  #preset { width: auto; flex: 1; min-width: 0; }
+  .main-panel { grid-template-columns: 1fr; justify-items: center; }
+  .vu-wrap { width: min(300px, 100%); }
+  .io { width: min(320px, 100%); }
+  .sections { grid-template-columns: 1fr 1fr; }
+  .section.s4 { grid-column: 1 / -1; }
+  .section.s1 { grid-column: 1 / -1; }
+  .status { margin-left: 0; width: 100%; }
+  .flow { font-size: 9.5px; }
+}
+@media (max-width: 420px) {
+  .sections { grid-template-columns: 1fr; }
+  .knob-box { min-width: 56px; }
+}

@@ -1,0 +1,174 @@
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+#include "Presets.h"
+
+namespace
+{
+    juce::String percentText (float v, int) { return juce::String (juce::roundToInt (v * 100.0f)) + "%"; }
+    juce::String dbText (float v, int)      { return (v > 0 ? "+" : "") + juce::String (v, 1) + " dB"; }
+    juce::String magicText (float v, int)   { return juce::String (v * 10.0f, 1); }
+
+    std::unique_ptr<juce::AudioParameterFloat> amount (const char* id, const char* name, float def)
+    {
+        return std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { id, 1 }, name, juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), def,
+            juce::AudioParameterFloatAttributes().withStringFromValueFunction (percentText));
+    }
+
+    std::unique_ptr<juce::AudioParameterFloat> gainDb (const char* id, const char* name)
+    {
+        return std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { id, 1 }, name, juce::NormalisableRange<float> (-24.0f, 24.0f, 0.1f), 0.0f,
+            juce::AudioParameterFloatAttributes().withStringFromValueFunction (dbText).withLabel ("dB"));
+    }
+}
+
+juce::AudioProcessorValueTreeState::ParameterLayout AuraVocalProcessor::createLayout()
+{
+    const auto& p = factoryPresets[0];
+    juce::AudioProcessorValueTreeState::ParameterLayout layout;
+
+    layout.add (gainDb (ParamIDs::input, "Input"));
+    layout.add (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { ParamIDs::magic, 1 }, "Magic", juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), p.magic,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction (magicText)));
+    layout.add (amount (ParamIDs::clean,    "Clean",    p.clean));
+    layout.add (amount (ParamIDs::deess,    "De-Ess",   p.deess));
+    layout.add (amount (ParamIDs::clarity,  "Clarity",  p.clarity));
+    layout.add (amount (ParamIDs::warmth,   "Warmth",   p.warmth));
+    layout.add (amount (ParamIDs::presence, "Presence", p.presence));
+    layout.add (amount (ParamIDs::air,      "Air",      p.air));
+    layout.add (amount (ParamIDs::comp,     "Comp",     p.comp));
+    layout.add (amount (ParamIDs::density,  "Density",  p.density));
+    layout.add (amount (ParamIDs::reverb,   "Reverb",   p.reverb));
+    layout.add (amount (ParamIDs::delay,    "Delay",    p.delay));
+    layout.add (std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID { ParamIDs::delayDiv, 1 }, "Delay Time",
+        juce::StringArray { "1/4", "1/8", "1/8 D", "1/16" }, p.delayDiv));
+    layout.add (gainDb (ParamIDs::output, "Output"));
+    layout.add (amount (ParamIDs::mix, "Mix", 1.0f));
+    layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { ParamIDs::bypass, 1 }, "Bypass", false));
+
+    return layout;
+}
+
+AuraVocalProcessor::AuraVocalProcessor()
+    : AudioProcessor (BusesProperties()
+                          .withInput ("Input", juce::AudioChannelSet::stereo(), true)
+                          .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+      apvts (*this, nullptr, "AURA", createLayout())
+{
+}
+
+bool AuraVocalProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
+{
+    const auto out = layouts.getMainOutputChannelSet();
+    if (out != juce::AudioChannelSet::mono() && out != juce::AudioChannelSet::stereo())
+        return false;
+    return layouts.getMainInputChannelSet() == out;
+}
+
+void AuraVocalProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+{
+    chain.prepare (sampleRate, samplesPerBlock);
+}
+
+void AuraVocalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+{
+    juce::ScopedNoDenormals noDenormals;
+
+    for (int ch = getTotalNumInputChannels(); ch < getTotalNumOutputChannels(); ++ch)
+        buffer.clear (ch, 0, buffer.getNumSamples());
+
+    if (auto* ph = getPlayHead())
+        if (auto pos = ph->getPosition())
+            if (auto bpm = pos->getBpm())
+                lastBpm = *bpm;
+
+    ChainSettings s;
+    s.inputDb  = get (ParamIDs::input);
+    s.magic    = get (ParamIDs::magic);
+    s.clean    = get (ParamIDs::clean);
+    s.deess    = get (ParamIDs::deess);
+    s.clarity  = get (ParamIDs::clarity);
+    s.warmth   = get (ParamIDs::warmth);
+    s.presence = get (ParamIDs::presence);
+    s.air      = get (ParamIDs::air);
+    s.comp     = get (ParamIDs::comp);
+    s.density  = get (ParamIDs::density);
+    s.reverb   = get (ParamIDs::reverb);
+    s.delay    = get (ParamIDs::delay);
+    s.delayDiv = (int) get (ParamIDs::delayDiv);
+    s.outputDb = get (ParamIDs::output);
+    s.mix      = get (ParamIDs::mix);
+    s.bypass   = get (ParamIDs::bypass) > 0.5f;
+    s.bpm      = lastBpm;
+
+    chain.process (buffer, s);
+}
+
+int AuraVocalProcessor::getNumPrograms() { return numFactoryPresets; }
+
+const juce::String AuraVocalProcessor::getProgramName (int index)
+{
+    if (juce::isPositiveAndBelow (index, numFactoryPresets))
+        return juce::String::fromUTF8 (factoryPresets[index].name);
+    return {};
+}
+
+void AuraVocalProcessor::setCurrentProgram (int index)
+{
+    if (! juce::isPositiveAndBelow (index, numFactoryPresets))
+        return;
+
+    currentPreset = index;
+    const auto& p = factoryPresets[index];
+
+    auto set = [this] (const char* id, float value)
+    {
+        if (auto* param = apvts.getParameter (id))
+            param->setValueNotifyingHost (param->convertTo0to1 (value));
+    };
+
+    set (ParamIDs::magic,    p.magic);
+    set (ParamIDs::clean,    p.clean);
+    set (ParamIDs::deess,    p.deess);
+    set (ParamIDs::clarity,  p.clarity);
+    set (ParamIDs::warmth,   p.warmth);
+    set (ParamIDs::presence, p.presence);
+    set (ParamIDs::air,      p.air);
+    set (ParamIDs::comp,     p.comp);
+    set (ParamIDs::density,  p.density);
+    set (ParamIDs::reverb,   p.reverb);
+    set (ParamIDs::delay,    p.delay);
+    set (ParamIDs::delayDiv, (float) p.delayDiv);
+}
+
+void AuraVocalProcessor::getStateInformation (juce::MemoryBlock& destData)
+{
+    auto state = apvts.copyState();
+    state.setProperty ("preset", currentPreset, nullptr);
+    if (auto xml = state.createXml())
+        copyXmlToBinary (*xml, destData);
+}
+
+void AuraVocalProcessor::setStateInformation (const void* data, int sizeInBytes)
+{
+    if (auto xml = getXmlFromBinary (data, sizeInBytes))
+        if (xml->hasTagName (apvts.state.getType()))
+        {
+            auto state = juce::ValueTree::fromXml (*xml);
+            currentPreset = juce::jlimit (0, numFactoryPresets - 1, (int) state.getProperty ("preset", 0));
+            apvts.replaceState (state);
+        }
+}
+
+juce::AudioProcessorEditor* AuraVocalProcessor::createEditor()
+{
+    return new AuraVocalEditor (*this);
+}
+
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
+{
+    return new AuraVocalProcessor();
+}

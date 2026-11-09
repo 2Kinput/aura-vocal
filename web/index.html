@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AURA Vocal</title>
+  <meta name="description" content="Processador vocal de um knob, direto no navegador: limpeza, tom, compressão e ambiência na sua voz.">
+  <meta name="theme-color" content="#0d0d0f">
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="device" aria-label="AURA Vocal">
+    <span class="screw tl"></span><span class="screw tr"></span><span class="screw bl"></span><span class="screw br"></span>
+
+    <header class="topbar">
+      <div class="brand">
+        <img src="icon-192.png" alt="" width="34" height="34">
+        <div><strong>AURA</strong><small>VOCAL PROCESSOR</small></div>
+      </div>
+      <div class="presets">
+        <button class="btn icon" id="prevPreset" aria-label="Preset anterior">&lsaquo;</button>
+        <select id="preset" aria-label="Preset"></select>
+        <button class="btn icon" id="nextPreset" aria-label="Próximo preset">&rsaquo;</button>
+      </div>
+      <button class="btn bypass" id="bypass" aria-pressed="false" title="Liga/desliga todo o processamento para comparar antes e depois">BYPASS</button>
+    </header>
+
+    <section class="transport" aria-label="Fonte de áudio">
+      <button class="btn rec" id="recBtn" title="Grava sua voz pelo microfone. Depois é só ouvir com o AURA, comparar no BYPASS e exportar">⏺ Gravar</button>
+      <button class="btn" id="micBtn" title="Processa o microfone ao vivo (use fones de ouvido)">🎙 Ao vivo</button>
+      <label class="btn" title="Abra um arquivo de voz (WAV, MP3, M4A...)">📁 Abrir áudio
+        <input type="file" id="fileInput" accept="audio/*" hidden>
+      </label>
+      <button class="btn" id="playBtn" disabled>▶ Tocar</button>
+      <button class="btn gold" id="exportBtn" disabled title="Baixa a voz tratada em WAV">⬇ Exportar WAV</button>
+      <label class="bpm">BPM <input type="number" id="bpm" min="30" max="300" value="120"></label>
+      <span class="status" id="status">Abra um áudio ou ligue o microfone.</span>
+    </section>
+
+    <section class="main-panel">
+      <div class="vu-wrap" title="Mostra o quanto o AURA está trabalhando (redução de ganho)">
+        <canvas id="vu" width="600" height="420" aria-label="VU de redução de ganho"></canvas>
+      </div>
+      <div class="magic-wrap" id="magicSlot"></div>
+      <div class="io">
+        <div class="meter"><div class="leds" id="meterIn"></div><span>IN</span></div>
+        <div id="inputSlot"></div>
+        <div id="outputSlot"></div>
+        <div class="meter"><div class="leds" id="meterOut"></div><span>OUT</span></div>
+      </div>
+    </section>
+
+    <section class="sections">
+      <div class="section s2"><h2>CLEAN</h2><div class="knobs" id="secClean"></div></div>
+      <div class="section s4"><h2>TONE</h2><div class="knobs" id="secTone"></div></div>
+      <div class="section s2"><h2>CONTROL</h2><div class="knobs" id="secControl"></div></div>
+      <div class="section s2"><h2>SPACE</h2><div class="knobs" id="secSpace"></div>
+        <select id="delayDiv" class="small-select" aria-label="Tempo do delay" title="Tempo do delay em relação ao BPM">
+          <option value="0">1/4</option><option value="1">1/8</option><option value="2">1/8 D</option><option value="3">1/16</option>
+        </select>
+      </div>
+      <div class="section s1"><h2>MASTER</h2><div class="knobs" id="secMaster"></div></div>
+    </section>
+
+    <footer class="flow">ENTRADA → CLEAN → TONE → CONTROL → SPACE → MASTER → SAÍDA</footer>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
