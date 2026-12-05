@@ -5,7 +5,7 @@ build.log
 *.user
 
 # Arquivos gerados durante testes
-aura_ui.png
+aura_ui*.png
 
 # Local
 .claude/
