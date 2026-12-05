@@ -48,6 +48,7 @@ void VocalChain::prepare (double sampleRate, int maxBlockSize)
     reverb.setSampleRate (fs);
     prepareFixedFilters();
     tuner.prepare (fs);
+    regionFx.prepare (fs);
 
     for (auto* v : { &inGain, &outGain, &mixAmt, &bypassAmt, &reverbWet, &delayWet })
         v->reset (fs, 0.05);
@@ -64,6 +65,7 @@ void VocalChain::reset()
 
     reverb.reset();
     tuner.reset();
+    regionFx.reset();
     delayBuffer.clear();
     delayWritePos = 0;
     delayTimeSmoothed = 0.0f;
@@ -136,7 +138,9 @@ void VocalChain::process (juce::AudioBuffer<float>& buffer, const ChainSettings&
 
     updateFilters (e);
     tuner.setParams (e.tune, s.tuneKey);
+    tuner.setAlwaysOn (regions.needsTuner());     // trechos com robô/tom: afinador sempre ligado (sem pulo de latência)
     const bool tuneOn = tuner.isActive();
+    const bool anyRegions = regions.count > 0;
 
     inGain.setTargetValue (fromDb (s.inputDb));
     outGain.setTargetValue (fromDb (s.outputDb));
@@ -184,6 +188,8 @@ void VocalChain::process (juce::AudioBuffer<float>& buffer, const ChainSettings&
     {
         float x[2];
         const float ig = inGain.getNextValue();
+        if (anyRegions)
+            regionFx.update (regions, s.timeSec + i / fs, s.hasTime);
 
         for (int ch = 0; ch < numChannels; ++ch)
         {
@@ -225,7 +231,14 @@ void VocalChain::process (juce::AudioBuffer<float>& buffer, const ChainSettings&
 
         // ---------- TUNE: afinação automática ----------
         if (tuneOn)
+        {
+            if (anyRegions)
+            {
+                tuner.setParams (juce::jmax (e.tune, regionFx.robotAmount()), s.tuneKey);
+                tuner.setShift (regionFx.pitchSemis());
+            }
             tuner.process (x, numChannels);
+        }
 
         // ---------- CLEAN: de-esser ----------
         {
@@ -301,6 +314,10 @@ void VocalChain::process (juce::AudioBuffer<float>& buffer, const ChainSettings&
 
         maxGr = juce::jmax (maxGr, compGr + deessGrDb);
 
+        // ---------- efeitos por trecho: rádio / telefone ----------
+        if (anyRegions)
+            regionFx.colour (x, numChannels);
+
         // ---------- SPACE: envio para reverb e delay ping-pong ----------
         delayTimeSmoothed = delayTarget + delaySlew * (delayTimeSmoothed - delayTarget);
         const float rw = reverbWet.getNextValue();
@@ -318,7 +335,7 @@ void VocalChain::process (juce::AudioBuffer<float>& buffer, const ChainSettings&
 
         for (int ch = 0; ch < numChannels; ++ch)
         {
-            reverbBuffer.setSample (ch, i, reverbSendHP.process (x[ch], ch) * rw);
+            reverbBuffer.setSample (ch, i, reverbSendHP.process (x[ch], ch) * (rw + (anyRegions ? regionFx.reverbSend() * 0.9f : 0.0f)));
 
             const int other = numChannels == 2 ? 1 - ch : ch;
             float fb = delayLP.process (delayHP.process (delayed[other], ch), ch);
@@ -326,8 +343,11 @@ void VocalChain::process (juce::AudioBuffer<float>& buffer, const ChainSettings&
             delayBuffer.setSample (ch, delayWritePos, input + v.delayFeedback * fb);
 
             x[ch] += delayedOut[ch] * dw;
-            buffer.setSample (ch, i, x[ch]);
         }
+        if (anyRegions)
+            regionFx.echo (x, numChannels, s.bpm);
+        for (int ch = 0; ch < numChannels; ++ch)
+            buffer.setSample (ch, i, x[ch]);
 
         delayWritePos = (delayWritePos + 1) % delaySize;
     }

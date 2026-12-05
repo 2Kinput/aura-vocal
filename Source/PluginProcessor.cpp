@@ -116,6 +116,20 @@ std::vector<float> AuraVocalProcessor::takeCapture (double& sampleRateOut)
     return std::vector<float> (captureBuffer.begin(), captureBuffer.begin() + n);
 }
 
+std::vector<Region> AuraVocalProcessor::getRegions() const { return regionsUi; }
+
+void AuraVocalProcessor::setRegions (const std::vector<Region>& r)
+{
+    regionsUi = r;
+    std::sort (regionsUi.begin(), regionsUi.end(), [] (const Region& a, const Region& b) { return a.start < b.start; });
+    if ((int) regionsUi.size() > maxRegions) regionsUi.resize ((size_t) maxRegions);
+    RegionList list;
+    list.count = (int) regionsUi.size();
+    for (size_t i = 0; i < regionsUi.size(); ++i) list.r[i] = regionsUi[i];
+    const juce::SpinLock::ScopedLockType lock (regionLock);
+    regionsShared = list;
+}
+
 void AuraVocalProcessor::applyValues (const std::vector<std::pair<juce::String, float>>& values)
 {
     for (auto& [id, value] : values)
@@ -176,10 +190,25 @@ void AuraVocalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
         if (w >= cap) capturing.store (false);
     }
 
+    double timeSec = 0.0;
+    bool hasTime = false;
     if (auto* ph = getPlayHead())
         if (auto pos = ph->getPosition())
-            if (auto bpm = pos->getBpm())
-                lastBpm = *bpm;
+        {
+            if (auto bpm = pos->getBpm()) lastBpm = *bpm;
+            if (auto t = pos->getTimeInSeconds())
+            {
+                timeSec = *t;
+                hasTime = pos->getIsPlaying() || pos->getIsRecording();
+                lastHostTime.store (timeSec);
+            }
+            lastHostPlaying.store (pos->getIsPlaying());
+        }
+
+    {   // trechos: copia sem travar o áudio (se a interface estiver escrevendo, usa a cópia anterior)
+        const juce::SpinLock::ScopedTryLockType lock (regionLock);
+        if (lock.isLocked()) chain.regions = regionsShared;
+    }
 
     ChainSettings s;
     s.inputDb  = get (ParamIDs::input);
@@ -201,6 +230,8 @@ void AuraVocalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     s.mix      = get (ParamIDs::mix);
     s.bypass   = get (ParamIDs::bypass) > 0.5f;
     s.bpm      = lastBpm;
+    s.timeSec  = timeSec;
+    s.hasTime  = hasTime;
 
     chain.process (buffer, s);
 }
@@ -247,6 +278,18 @@ void AuraVocalProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
     state.setProperty ("preset", currentPreset, nullptr);
+    juce::ValueTree regs ("REGIONS");
+    for (auto& rg : regionsUi)
+    {
+        juce::ValueTree n ("REGION");
+        n.setProperty ("start", rg.start, nullptr); n.setProperty ("end", rg.end, nullptr);
+        n.setProperty ("radio", rg.fx.radio, nullptr); n.setProperty ("phone", rg.fx.phone, nullptr); n.setProperty ("robot", rg.fx.robot, nullptr);
+        n.setProperty ("echo", rg.fx.echo, nullptr); n.setProperty ("echoDiv", rg.fx.echoDiv, nullptr);
+        n.setProperty ("reverb", rg.fx.reverb, nullptr); n.setProperty ("pitch", rg.fx.pitch, nullptr);
+        regs.appendChild (n, nullptr);
+    }
+    if (auto old = state.getChildWithName ("REGIONS"); old.isValid()) state.removeChild (old, nullptr);
+    state.appendChild (regs, nullptr);
     if (auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -258,6 +301,17 @@ void AuraVocalProcessor::setStateInformation (const void* data, int sizeInBytes)
         {
             auto state = juce::ValueTree::fromXml (*xml);
             currentPreset = juce::jlimit (0, numFactoryPresets - 1, (int) state.getProperty ("preset", 0));
+            std::vector<Region> loaded;
+            for (auto n : state.getChildWithName ("REGIONS"))
+            {
+                Region rg;
+                rg.start = n.getProperty ("start", 0.0); rg.end = n.getProperty ("end", 0.0);
+                rg.fx.radio = n.getProperty ("radio", false); rg.fx.phone = n.getProperty ("phone", false); rg.fx.robot = n.getProperty ("robot", false);
+                rg.fx.echo = (float) (double) n.getProperty ("echo", 0.0); rg.fx.echoDiv = n.getProperty ("echoDiv", 0);
+                rg.fx.reverb = (float) (double) n.getProperty ("reverb", 0.0); rg.fx.pitch = (float) (double) n.getProperty ("pitch", 0.0);
+                if (rg.end > rg.start) loaded.push_back (rg);
+            }
+            setRegions (loaded);
             apvts.replaceState (state);
         }
 }

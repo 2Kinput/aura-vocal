@@ -100,10 +100,13 @@ class PitchCorrector {
     this.line = [new Float32Array(this.lineSize), new Float32Array(this.lineSize)];
     this.detPos = 0; this.decimCount = 0; this.hopCount = 0; this.writePos = 0;
     this.phase = 0; this.curSemis = 0; this.targetSemis = 0; this.smooth = 0.001; this.ratio = 1;
-    this.amount = 0; this.key = 0;
+    this.amount = 0; this.key = 0; this.shift = 0; this.alwaysOn = false;
+    this.lock = 1; this.lockCoef = 1 - Math.exp(-1 / (0.03 * fs));
   }
   setParams(amount, key) { this.amount = Math.min(1, Math.max(0, amount)); this.key = key | 0; }
-  active() { return this.amount > 0.001; }
+  setShift(semis) { this.shift = Math.max(-12, Math.min(12, semis)); }
+  setAlwaysOn(on) { this.alwaysOn = on; }
+  active() { return this.amount > 0.001 || Math.abs(this.shift) > 0.01 || this.alwaysOn; }
   read(ch, delay) {
     let rp = this.writePos - delay; while (rp < 0) rp += this.lineSize;
     const i0 = rp | 0, fr = rp - i0, L = this.line[ch], m = this.lineSize - 1;
@@ -141,13 +144,13 @@ class PitchCorrector {
         f0 = this.dfs / (found + shift);
       }
     }
-    if (f0 > 0) {
+    if (f0 > 0 && this.amount > 0.001) {
       const midi = 69 + 12 * Math.log2(f0 / 440);
-      this.targetSemis = this.nearest(midi) - midi;
+      this.targetSemis = this.nearest(midi) - midi + this.shift;
       const tau = 0.4 * Math.pow(1 - this.amount, 2.5) + 0.001;
       this.smooth = 1 - Math.exp(-1 / (tau * this.fs));
     } else {
-      this.targetSemis = 0; this.smooth = 1 - Math.exp(-1 / (0.08 * this.fs));
+      this.targetSemis = this.shift; this.smooth = 1 - Math.exp(-1 / ((Math.abs(this.shift) > 0.01 ? 0.02 : 0.08) * this.fs));
     }
   }
   process(x) {   // x = [L, R], alterado no lugar
@@ -161,12 +164,73 @@ class PitchCorrector {
     this.ratio = Math.pow(2, this.curSemis / 12);
     this.line[0][this.writePos] = x[0]; this.line[1][this.writePos] = x[1];
     this.phase += (1 - this.ratio) / this.winLen;
-    if (Math.abs(this.ratio - 1) < 2e-4) this.phase += (0.5 - this.phase) * 0.0005;
     this.phase -= Math.floor(this.phase);
+    // sem correção: cruza o ganho para uma leitura só (mudar ganho não muda a afinação; mudar o atraso mudaria)
+    this.lock += ((Math.abs(this.ratio - 1) < 2e-4 ? 1 : 0) - this.lock) * this.lockCoef;
     const p2 = this.phase + 0.5 - Math.floor(this.phase + 0.5);
-    const g1 = 0.5 - 0.5 * Math.cos(2 * Math.PI * this.phase), g2 = 1 - g1;
+    let g1 = 0.5 - 0.5 * Math.cos(2 * Math.PI * this.phase), g2 = 1 - g1;
+    const keep1 = g1 >= g2 ? 1 : 0;
+    g1 += this.lock * (keep1 - g1); g2 += this.lock * ((1 - keep1) - g2);
     for (let ch = 0; ch < 2; ch++) x[ch] = g1 * this.read(ch, 1 + this.phase * this.winLen) + g2 * this.read(ch, 1 + p2 * this.winLen);
     this.writePos = (this.writePos + 1) & (this.lineSize - 1);
+  }
+}
+
+
+// Efeitos por trecho (porte de Source/RegionFx.h)
+class RegionProcessor {
+  constructor(fs) {
+    this.fs = fs;
+    const mk = (t, f, q, g) => { const b = new Biquad(); b.set(t, fs, f, q, g || 0); return b; };
+    this.rHP = [mk('hp', 450, 0.707), mk('hp', 450, 0.707)]; this.rLP = [mk('lp', 3000, 0.707), mk('lp', 3000, 0.707), mk('lp', 3000, 0.707)];
+    this.rMid = mk('peak', 1500, 0.8, 5);
+    this.pHP = [mk('hp', 700, 0.9), mk('hp', 700, 0.9)]; this.pLP = [mk('lp', 2600, 0.9), mk('lp', 2600, 0.9), mk('lp', 2600, 0.9)];
+    this.echoHP = mk('hp', 250, 0.707); this.echoLP = mk('lp', 5000, 0.707);
+    this.echoLine = new Float32Array(Math.round(fs * 2.5) + 4); this.echoPos = 0; this.echoDiv = 0;
+    this.slew = 1 - Math.exp(-1 / (0.020 * fs));
+    this.radioE = 0; this.phoneE = 0; this.robotE = 0; this.echoE = 0; this.reverbE = 0; this.pitchE = 0;
+  }
+  update(list, t, hasTime) {
+    let radio = false, phone = false, robot = false, echo = 0, echoDiv = 0, reverb = 0, pitch = 0;
+    if (hasTime) for (const rg of list) {
+      if (t >= rg.start && t < rg.end) {
+        const fx = rg.fx;
+        radio = radio || !!fx.radio; phone = phone || !!fx.phone; robot = robot || !!fx.robot;
+        if ((fx.echo || 0) > echo) { echo = fx.echo; echoDiv = fx.echoDiv || 0; }
+        reverb = Math.max(reverb, fx.reverb || 0);
+        if (Math.abs(fx.pitch || 0) > Math.abs(pitch)) pitch = fx.pitch;
+      }
+    }
+    if (echo > 0) this.echoDiv = echoDiv;
+    const k = this.slew;
+    this.radioE += ((radio ? 1 : 0) - this.radioE) * k; this.phoneE += ((phone ? 1 : 0) - this.phoneE) * k;
+    this.robotE += ((robot ? 1 : 0) - this.robotE) * k; this.echoE += (echo - this.echoE) * k;
+    this.reverbE += (reverb - this.reverbE) * k; this.pitchE += (pitch - this.pitchE) * k;
+  }
+  colour(x) {
+    if (this.radioE > 0.001) for (let ch = 0; ch < 2; ch++) {
+      let v = this.rHP[1].process(this.rHP[0].process(x[ch], ch), ch);
+      v = Math.tanh(v * 2) * 0.7;
+      v = this.rMid.process(this.rLP[2].process(this.rLP[1].process(this.rLP[0].process(v, ch), ch), ch), ch);
+      x[ch] += this.radioE * (v - x[ch]);
+    }
+    if (this.phoneE > 0.001) {
+      let v = this.pHP[1].process(this.pHP[0].process(0.5 * (x[0] + x[1]), 0), 0);
+      v = Math.tanh(v * 6) * 0.45;
+      v = this.pLP[2].process(this.pLP[1].process(this.pLP[0].process(v, 0), 0), 0);
+      for (let ch = 0; ch < 2; ch++) x[ch] += this.phoneE * (v - x[ch]);
+    }
+  }
+  echo(x, bpm) {
+    const beats = [1, 0.5, 0.75, 2], size = this.echoLine.length;
+    const d = Math.min(size - 4, 60 / Math.min(300, Math.max(30, bpm)) * beats[Math.min(3, Math.max(0, this.echoDiv))] * this.fs);
+    let rp = this.echoPos - d; while (rp < 0) rp += size;
+    const i0 = rp | 0, fr = rp - i0, L = this.echoLine;
+    const delayed = L[i0] + fr * (L[(i0 + 1) % size] - L[i0]);
+    const fb = this.echoLP.process(this.echoHP.process(delayed, 0), 0);
+    L[this.echoPos] = 0.5 * (x[0] + x[1]) * this.echoE + 0.5 * fb;
+    this.echoPos = (this.echoPos + 1) % size;
+    x[0] += delayed * 0.9; x[1] += delayed * 0.9;
   }
 }
 
@@ -209,6 +273,11 @@ class AuraProcessor extends AudioWorkletProcessor {
     this.deessBP.set('bp', fs, V.deessDetectHz, 1.2);
     this.levelEnv = 0; this.levelGainDb = 0;
     this.tuner = new PitchCorrector(fs);
+    this.regionFx = new RegionProcessor(fs);
+    const po = options.processorOptions || {};
+    this.regions = po.regions || [];
+    this.offlineTimeline = !!po.offlineTimeline;   // exportação: tempo = quadro atual
+    this.play = { playing: false, startedAt: 0, offset: 0, duration: 0 };
 
     this.reverb = new Freeverb(fs);
     this.delayBuf = [new Float32Array(Math.round(2.5 * fs) + 4), new Float32Array(Math.round(2.5 * fs) + 4)];
@@ -226,7 +295,12 @@ class AuraProcessor extends AudioWorkletProcessor {
     this.meterIn = 0; this.meterOut = 0; this.meterGr = 0; this.meterCount = 0;
     this.allocated = 0;
 
-    this.port.onmessage = (e) => { if (e.data && e.data.settings) Object.assign(this.s, e.data.settings); };
+    this.port.onmessage = (e) => {
+      const d = e.data || {};
+      if (d.settings) Object.assign(this.s, d.settings);
+      if (d.regions) this.regions = d.regions;
+      if (d.play) this.play = d.play;
+    };
   }
 
   coef(ms) { return Math.exp(-1 / (0.001 * ms * this.fs)); }
@@ -277,7 +351,13 @@ class AuraProcessor extends AudioWorkletProcessor {
     };
     this.updateFilters(e);
     this.tuner.setParams(Math.min(1, (s.tune || 0) * m), s.tuneKey || 0);
+    const needsTuner = this.regions.some((r) => r.fx && (r.fx.robot || Math.abs(r.fx.pitch || 0) > 0.01));
+    this.tuner.setAlwaysOn(needsTuner);
     const tuneOn = this.tuner.active();
+    const anyRegions = this.regions.length > 0;
+    let t0 = 0, hasTime = false;
+    if (this.offlineTimeline) { t0 = currentFrame / sampleRate; hasTime = true; }
+    else if (this.play.playing && this.play.duration > 0) { t0 = (currentTime - this.play.startedAt + this.play.offset) % this.play.duration; hasTime = true; }
 
     this.inGain.setTarget(fromDb(s.inputDb));
     this.outGain.setTarget(fromDb(s.outputDb));
@@ -344,7 +424,11 @@ class AuraProcessor extends AudioWorkletProcessor {
       }
 
       // TUNE: afinação automática
-      if (tuneOn) this.tuner.process(x);
+      if (anyRegions) this.regionFx.update(this.regions, t0 + i / sampleRate, hasTime);
+      if (tuneOn) {
+        if (anyRegions) { this.tuner.setParams(Math.max(Math.min(1, (s.tune || 0) * m), this.regionFx.robotE), s.tuneKey || 0); this.tuner.setShift(this.regionFx.pitchE); }
+        this.tuner.process(x);
+      }
 
       // CLEAN: de-esser
       {
@@ -389,6 +473,7 @@ class AuraProcessor extends AudioWorkletProcessor {
         for (let ch = 0; ch < 2; ch++) { const sat = Math.tanh(x[ch] * drive) * norm; x[ch] += e.density * (sat - x[ch]); }
       }
       maxGr = Math.max(maxGr, compGr + this.deessGrDb);
+      if (anyRegions) this.regionFx.colour(x);
 
       // SPACE
       this.delayTime = delayTarget + slew * (this.delayTime - delayTarget);
@@ -398,10 +483,15 @@ class AuraProcessor extends AudioWorkletProcessor {
       const dMid = 0.5 * (delayed[0] + delayed[1]);
       const dOut0 = dMid + V.delayWidth * (delayed[0] - dMid), dOut1 = dMid + V.delayWidth * (delayed[1] - dMid);
       for (let ch = 0; ch < 2; ch++) {
-        this.rev[ch][i] = this.reverbSendHP.process(x[ch], ch) * rw;
+        this.rev[ch][i] = this.reverbSendHP.process(x[ch], ch) * (rw + (anyRegions ? this.regionFx.reverbE * 0.9 : 0));
         const fb = this.delayLP.process(this.delayHP.process(delayed[1 - ch], ch), ch);
         this.delayBuf[ch][this.delayPos] = (ch === 0 ? x[ch] : 0) + V.delayFeedback * fb;
         work[ch][i] = x[ch] + (ch === 0 ? dOut0 : dOut1) * dw;
+      }
+      if (anyRegions) {
+        const y = [work[0][i], work[1][i]];
+        this.regionFx.echo(y, bpm);
+        work[0][i] = y[0]; work[1][i] = y[1];
       }
       this.delayPos = (this.delayPos + 1) % size;
     }

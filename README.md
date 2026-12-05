@@ -25,6 +25,21 @@ Entrada → **CLEAN** → **TONE** → **CONTROL** → **SPACE** → **MASTER** 
 
 Extras: 25 presets por estilo, VU de redução de ganho, medidores IN/OUT e BYPASS.
 
+## Comando de texto e efeitos por trecho
+
+Botão **TEXTO** no plugin e caixa de comando na web. Escreva o que quer, em português:
+
+- **Num trecho** (efeito só naquele pedaço): "adicione um delay", "eco curto", "voz de rádio", "voz de telefone",
+  "voz robótica", "voz grave", "voz de monstro", "voz fina", "+3 semitons", "reverb de igreja", "tira os efeitos do trecho".
+- **Na voz inteira** (sem trecho): "mais brilho", "menos grave", "mais presença", "menos S", "mais espaço",
+  "deixa a voz mais seca", "mais afinado", "mais alto".
+- **Como marcar o trecho:** no plugin (Cubase, FL, REAPER...), dê play e use **Marcar início / Marcar fim**, ou
+  escreva os tempos no texto ("voz de rádio de 0:10 até 0:15", "dos 20 aos 24 segundos", "na música toda").
+  O plugin não consegue ler a seleção da linha do tempo da DAW; ele acompanha a posição da música e aplica o
+  efeito sempre que ela passa pelo trecho. Os trechos ficam salvos no projeto. Na web, arraste sobre a forma de onda.
+- O eco/delay de um trecho continua repetindo depois que o trecho acaba (como um "throw" de produtor).
+- Código: `Source/CommandParser.h`, `Source/RegionFx.h`, `Source/TextFxPanel.h`, `web/commands.js`; teste: `Tests/CommandTest.cpp`.
+
 ## IA MIX (produtor automático)
 
 Botão **IA MIX** no plugin (funciona dentro do Cubase, FL Studio, REAPER etc.) e **✨ IA Mix** na web.

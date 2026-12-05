@@ -1,5 +1,6 @@
 import { PRESETS } from './presets.js';
 import { STYLES, analyse as aiAnalyse, suggest as aiSuggest } from './assistant.js';
+import { parseCommand, fmtTime, describeFx } from './commands.js';
 
 // ---------- estado ----------
 const DEFAULTS = {
@@ -307,6 +308,7 @@ function frame() {
   drawVu();
   drawLeds(meterIn, meters.in);
   drawLeds(meterOut, meters.out);
+  drawWave();
   meters = { in: 0, out: 0, gr: meters.gr * 0.9 };
   requestAnimationFrame(frame);
 }
@@ -326,7 +328,7 @@ async function ensureAudio() {
     await ctx.audioWorklet.addModule('aura-worklet.js');
     node = new AudioWorkletNode(ctx, 'aura-vocal', {
       numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2],
-      processorOptions: { settings: { ...settings } },
+      processorOptions: { settings: { ...settings }, regions },
     });
     node.port.onmessage = (e) => {
       if (e.data.meters) {
@@ -344,6 +346,7 @@ function stopFile() {
   if (fileSource) { try { fileSource.stop(); } catch { /* já parado */ } fileSource.disconnect(); fileSource = null; }
   if (playing) offset += ctx.currentTime - startedAt;
   playing = false;
+  if (node) node.port.postMessage({ play: { playing: false } });
   playBtn.textContent = '▶ Tocar';
 }
 
@@ -413,6 +416,7 @@ function finishRecording() {
   for (const c of recChunks) { d.set(c, o); o += c.length; }
   recChunks = [];
   fileBuffer = buf;
+  newTimeline();
   fileName = 'gravacao-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
   offset = 0;
   playBtn.disabled = false; exportBtn.disabled = false;
@@ -444,6 +448,7 @@ document.getElementById('fileInput').addEventListener('change', async (e) => {
     stopMic(); stopFile();
     statusEl.textContent = 'Carregando ' + file.name + '...';
     fileBuffer = await ctx.decodeAudioData(await file.arrayBuffer());
+    newTimeline();
     fileName = file.name.replace(/\.[^.]+$/, '');
     offset = 0;
     playBtn.disabled = false; exportBtn.disabled = false;
@@ -461,9 +466,11 @@ function play() {
   fileSource.buffer = fileBuffer;
   fileSource.loop = true;
   fileSource.connect(node);
-  fileSource.start(0, offset % fileBuffer.duration);
+  offset = offset % fileBuffer.duration;
+  fileSource.start(0, offset);
   startedAt = ctx.currentTime;
   playing = true;
+  node.port.postMessage({ play: { playing: true, startedAt, offset, duration: fileBuffer.duration } });
   playBtn.textContent = '❚❚ Pausar';
 }
 
@@ -483,7 +490,7 @@ exportBtn.onclick = async () => {
     await off.audioWorklet.addModule('aura-worklet.js');
     const n = new AudioWorkletNode(off, 'aura-vocal', {
       numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2],
-      processorOptions: { settings: { ...settings, bypass: false } },
+      processorOptions: { settings: { ...settings, bypass: false }, regions, offlineTimeline: true },
     });
     const src = off.createBufferSource();
     src.buffer = fileBuffer;
@@ -502,6 +509,144 @@ exportBtn.onclick = async () => {
   }
   exportBtn.disabled = false;
 };
+
+
+// ---------- comando de texto e efeitos por trecho ----------
+let regions = [];            // [{ start, end, fx }]
+let selection = null;        // { a, b } em segundos
+let peaks = null;
+const wave = document.getElementById('wave'), timeline = document.getElementById('timeline');
+const selInfo = document.getElementById('selInfo'), selClear = document.getElementById('selClear');
+const cmdInput = document.getElementById('cmdInput'), cmdReply = document.getElementById('cmdReply'), regionList = document.getElementById('regionList');
+
+function pushRegions() { if (node) node.port.postMessage({ regions }); }
+
+function newTimeline() {     // arquivo/gravação nova: zera trechos e calcula a forma de onda
+  regions = []; selection = null; pushRegions(); renderRegions(); updateSelInfo();
+  const d = fileBuffer.getChannelData(0), n = 1200, step = Math.max(1, Math.floor(d.length / n));
+  peaks = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let m = 0; for (let j = i * step; j < Math.min(d.length, (i + 1) * step); j++) m = Math.max(m, Math.abs(d[j])); peaks[i] = m; }
+  timeline.hidden = false;
+}
+
+const playPos = () => (!fileBuffer ? 0 : playing ? (ctx.currentTime - startedAt + offset) % fileBuffer.duration : offset % fileBuffer.duration);
+
+function drawWave() {
+  if (!fileBuffer || !peaks || timeline.hidden) return;
+  const w = wave.clientWidth, h = wave.clientHeight, dpr = window.devicePixelRatio || 1;
+  if (wave.width !== Math.round(w * dpr)) { wave.width = Math.round(w * dpr); wave.height = Math.round(h * dpr); }
+  const g = wave.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  const dur = fileBuffer.duration, X = (t) => (t / dur) * w;
+  for (const rg of regions) {
+    const a = X(Math.max(0, rg.start)), b = X(Math.min(dur, rg.end));
+    g.fillStyle = 'rgba(212,172,94,.22)'; g.fillRect(a, 0, b - a, h);
+    g.fillStyle = '#d4ac5e'; g.font = '600 11px Segoe UI, system-ui, sans-serif'; g.fillText(describeFx(rg.fx), a + 4, 13);
+  }
+  if (selection) { const a = X(selection.a), b = X(selection.b); g.fillStyle = 'rgba(255,255,255,.14)'; g.fillRect(a, 0, b - a, h); g.strokeStyle = 'rgba(255,255,255,.6)'; g.strokeRect(a + .5, .5, b - a - 1, h - 1); }
+  g.fillStyle = '#8b8780';
+  const max = Math.max(1e-6, ...peaks);
+  for (let x = 0; x < w; x++) { const p = peaks[Math.floor((x / w) * peaks.length)] / max, y = p * (h / 2 - 4); g.fillRect(x, h / 2 - y, 1, y * 2 + 1); }
+  g.fillStyle = '#e8e4dc'; g.fillRect(X(playPos()), 0, 2, h);
+}
+
+function updateSelInfo() {
+  selInfo.textContent = selection ? `Trecho selecionado: ${fmtTime(selection.a)} → ${fmtTime(selection.b)}` : 'Arraste sobre a onda para selecionar um trecho (clique para ir até um ponto).';
+  selClear.hidden = !selection;
+}
+selClear.onclick = () => { selection = null; updateSelInfo(); };
+
+let dragFrom = null;
+wave.addEventListener('pointerdown', (e) => { if (!fileBuffer) return; wave.setPointerCapture(e.pointerId); dragFrom = e.offsetX; });
+wave.addEventListener('pointermove', (e) => {
+  if (dragFrom === null || !wave.hasPointerCapture(e.pointerId)) return;
+  const dur = fileBuffer.duration, w = wave.clientWidth;
+  const a = Math.max(0, Math.min(dragFrom, e.offsetX)) / w * dur, b = Math.min(w, Math.max(dragFrom, e.offsetX)) / w * dur;
+  if (b - a > 0.05) { selection = { a, b }; updateSelInfo(); }
+});
+wave.addEventListener('pointerup', async (e) => {
+  if (dragFrom === null) return;
+  const moved = Math.abs(e.offsetX - dragFrom) > 4;
+  if (!moved) {   // clique: vai para o ponto
+    offset = (e.offsetX / wave.clientWidth) * fileBuffer.duration;
+    if (playing) { await ensureAudio(); if (fileSource) { try { fileSource.stop(); } catch {} fileSource.disconnect(); fileSource = null; } play(); }
+  }
+  dragFrom = null;
+});
+
+function renderRegions() {
+  regionList.replaceChildren(...regions.map((rg, i) => {
+    const li = document.createElement('li');
+    const span = document.createElement('span');
+    const whole = fileBuffer && rg.start <= 0 && rg.end >= fileBuffer.duration;
+    span.innerHTML = `<b>${whole ? 'Música toda' : `${fmtTime(rg.start)} → ${fmtTime(rg.end)}`}</b> · ${describeFx(rg.fx)}`;
+    const sel = document.createElement('button'); sel.className = 'btn mini'; sel.textContent = 'Selecionar';
+    sel.onclick = () => { selection = { a: rg.start, b: rg.end }; updateSelInfo(); };
+    const rem = document.createElement('button'); rem.className = 'btn mini'; rem.textContent = 'Remover';
+    rem.onclick = () => { regions.splice(i, 1); pushRegions(); renderRegions(); };
+    li.append(span, sel, rem);
+    return li;
+  }));
+}
+
+const PARAM_RANGE = { outputDb: [-24, 24], inputDb: [-24, 24] };
+function runCommand(text) {
+  if (!text.trim()) return;
+  const r = parseCommand(text, !!selection);
+  if (!r.understood) { cmdReply.textContent = 'Não entendi. Tente: "adicione um delay", "voz de rádio", "voz de telefone", "voz robótica", "voz grave", "reverb", "mais brilho", "menos S", "mais espaço".'; return; }
+  if (r.needsRegion) { cmdReply.textContent = 'Para esse efeito preciso de um trecho: arraste sobre a onda para selecionar, ou escreva os tempos ("de 0:10 até 0:15"), ou "na música toda".'; return; }
+  if (r.regionMode) {
+    let a, b;
+    if (r.hasTime) { a = r.t0; b = r.t1; }
+    else if (r.wholeTrack) { a = 0; b = fileBuffer ? fileBuffer.duration : 24 * 3600; }
+    else if (selection) { a = selection.a; b = selection.b; }
+    if (!(b > a)) { cmdReply.textContent = 'Selecione o trecho primeiro (arraste sobre a onda) ou escreva os tempos no texto.'; return; }
+    const where = r.wholeTrack ? 'na música toda' : `no trecho ${fmtTime(a)} → ${fmtTime(b)}`;
+    if (r.clear) {
+      const before = regions.length;
+      regions = regions.filter((rg) => !(rg.start < b && rg.end > a));
+      cmdReply.textContent = before === regions.length ? `Não havia efeitos ${where}.` : `Pronto: removi os efeitos ${where}.`;
+    } else {
+      const same = regions.find((rg) => Math.abs(rg.start - a) < 0.05 && Math.abs(rg.end - b) < 0.05);
+      if (same) {
+        const fx = same.fx;
+        fx.radio = fx.radio || r.fx.radio; fx.phone = fx.phone || r.fx.phone; fx.robot = fx.robot || r.fx.robot;
+        if (r.fx.echo > 0) { fx.echo = r.fx.echo; fx.echoDiv = r.fx.echoDiv; }
+        if (r.fx.reverb > 0) fx.reverb = r.fx.reverb;
+        if (Math.abs(r.fx.pitch) > 0.01) fx.pitch = r.fx.pitch;
+      } else {
+        if (regions.length >= 32) { cmdReply.textContent = 'Limite de 32 trechos. Remova algum antes.'; return; }
+        regions.push({ start: a, end: b, fx: { ...r.fx } });
+        regions.sort((x, y) => x.start - y.start);
+      }
+      cmdReply.textContent = `Pronto: ${r.said.join(', ')} ${where}. Aperte Tocar para ouvir.`;
+    }
+    pushRegions(); renderRegions();
+    return;
+  }
+  const done = [];
+  const apply = (k, v) => {
+    const [lo, hi] = PARAM_RANGE[k] || [0, 1];
+    const before = settings[k], after = Math.min(hi, Math.max(lo, v));
+    settings[k] = after; if (knobs[k]) knobs[k].set(after, false);
+    const fmt = (x) => (PARAM_RANGE[k] ? `${x > 0 ? '+' : ''}${x.toFixed(1)} dB` : `${Math.round(x * 100)}%`);
+    done.push(Math.abs(after - before) < 1e-4 ? `${k} ${after >= hi ? 'já está no máximo' : after <= lo ? 'já está no mínimo' : 'sem mudança'}` : `${k} ${fmt(before)} → ${fmt(after)}`);
+  };
+  for (const [k, d] of Object.entries(r.deltas)) apply(k, (settings[k] || 0) + d);
+  for (const [k, v] of Object.entries(r.sets)) apply(k, v);
+  pushSettings(); save();
+  cmdReply.textContent = `Pronto: ${r.said.join(', ')} (${done.join('; ')}).`;
+}
+
+document.getElementById('cmdApply').onclick = () => runCommand(cmdInput.value);
+cmdInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') runCommand(cmdInput.value); });
+[['Delay', 'adicione um delay'], ['Eco curto', 'eco curto'], ['Rádio', 'voz de rádio'], ['Telefone', 'voz de telefone'], ['Reverb', 'reverb de igreja'],
+ ['Robô', 'voz robótica'], ['Voz grave', 'voz grave'], ['Voz fina', 'voz fina'], ['Mais brilho', 'mais brilho'], ['Mais espaço', 'mais espaço'],
+ ['Menos S', 'menos S'], ['Tirar efeitos', 'tira os efeitos do trecho']].forEach(([label, cmd]) => {
+  const b = document.createElement('button'); b.className = 'btn'; b.textContent = label;
+  b.onclick = () => { cmdInput.value = cmd; runCommand(cmd); };
+  document.getElementById('cmdChips').appendChild(b);
+});
+updateSelInfo();
 
 // ---------- IA Mix ----------
 const aiDialog = document.getElementById('aiDialog'), aiStyle = document.getElementById('aiStyle');

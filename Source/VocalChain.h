@@ -3,6 +3,7 @@
 #include <atomic>
 #include "Biquad.h"
 #include "PitchCorrector.h"
+#include "RegionFx.h"
 
 // Valores de controle já lidos dos parâmetros (0..1 para "quantidades").
 struct ChainSettings
@@ -26,6 +27,8 @@ struct ChainSettings
     float mix      = 1.0f;
     bool  bypass   = false;
     double bpm     = 120.0;
+    double timeSec = 0.0;    // posição da música no início do bloco (para os efeitos por trecho)
+    bool  hasTime  = false;  // a DAW está informando a posição (tocando)
 };
 
 // Constantes de "voicing" (o caráter do processador). Os valores padrão foram
@@ -64,6 +67,7 @@ public:
     void process (juce::AudioBuffer<float>& buffer, const ChainSettings& s);
 
     Voicing voicing;
+    RegionList regions;      // efeitos por trecho (copiados pelo processador antes de cada bloco)
     void voicingChanged() { lastClean = lastClarity = lastWarmth = lastPresence = lastAir = -1.0f; prepareFixedFilters(); }
 
     // Medidores lidos pela interface (thread-safe)
@@ -88,6 +92,9 @@ private:
 
     // TUNE
     PitchCorrector tuner;
+
+    // efeitos por trecho
+    RegionProcessor regionFx;
 
     // TONE
     Biquad clarityCut, warmShelf, presencePeak, airShelf;

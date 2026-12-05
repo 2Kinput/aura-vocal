@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(AuraVocal VERSION 1.1.0)
+project(AuraVocal VERSION 1.2.0)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -73,6 +73,15 @@ if (MSVC)
 endif()
 target_link_libraries(HostRender PRIVATE juce::juce_audio_processors juce::juce_audio_formats juce::juce_recommended_config_flags)
 target_sources(LiftMatch PRIVATE Tests/LiftMatch.cpp Source/VocalChain.cpp)
+
+# Teste dos comandos de texto e efeitos por trecho
+juce_add_console_app(CommandTest PRODUCT_NAME "CommandTest")
+target_sources(CommandTest PRIVATE Tests/CommandTest.cpp Source/VocalChain.cpp)
+target_compile_definitions(CommandTest PRIVATE JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
+if (MSVC)
+    target_compile_options(CommandTest PRIVATE /utf-8)
+endif()
+target_link_libraries(CommandTest PRIVATE juce::juce_audio_basics juce::juce_recommended_config_flags)
 
 # Gerador de ícones (Resources/icon.png, icon.ico e web/icon-*.png)
 juce_add_console_app(AuraIconGen PRODUCT_NAME "AuraIconGen")

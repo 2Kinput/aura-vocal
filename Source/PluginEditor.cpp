@@ -243,8 +243,14 @@ AuraVocalEditor::AuraVocalEditor (AuraVocalProcessor& p)
     // IA MIX
     aiButton.setTooltip (u8 ("IA MIX: a IA escuta a sua voz e ajusta todos os knobs como um produtor."));
     aiButton.setColour (juce::TextButton::textColourOffId, AuraColours::gold);
-    aiButton.onClick = [this] { aiPanel.setVisible (true); aiPanel.toFront (true); };
+    aiButton.onClick = [this] { textPanel.setVisible (false); aiPanel.setVisible (true); aiPanel.toFront (true); };
     addAndMakeVisible (aiButton);
+
+    // comando de texto / efeitos por trecho
+    textButton.setTooltip (u8 ("Escreva o que quer: \"adicione um delay\", \"voz de rádio\"... para um trecho marcado ou para a voz inteira."));
+    textButton.setColour (juce::TextButton::textColourOffId, AuraColours::gold);
+    textButton.onClick = [this] { aiPanel.setVisible (false); textPanel.setVisible (true); textPanel.toFront (true); };
+    addAndMakeVisible (textButton);
 
     vu.setTooltip (u8 ("Mostra o quanto o AURA está trabalhando (redução de ganho)."));
     addAndMakeVisible (vu);
@@ -254,6 +260,8 @@ AuraVocalEditor::AuraVocalEditor (AuraVocalProcessor& p)
     // painel da IA por cima de tudo (adicionado por último)
     aiPanel.setComponentID ("aiPanel");
     addChildComponent (aiPanel);
+    textPanel.setComponentID ("textPanel");
+    addChildComponent (textPanel);
 
     setSize (editorW, editorH);
     startTimerHz (30);
@@ -370,7 +378,9 @@ void AuraVocalEditor::resized()
     nextPreset.setBounds (presetBox.getRight() + 6, 16, 30, 30);
     bypassButton.setBounds (getWidth() - 30 - 100, 16, 100, 30);
     aiButton.setBounds (bypassButton.getX() - 10 - 110, 16, 110, 30);
+    textButton.setBounds (aiButton.getX() - 8 - 84, 16, 84, 30);
     aiPanel.setBounds (getLocalBounds());
+    textPanel.setBounds (getLocalBounds());
 
     // painel principal
     mainPanel = { 24, 64, getWidth() - 48, 256 };

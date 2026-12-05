@@ -10,6 +10,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 
 html, body { margin: 0; min-height: 100%; }
 
@@ -110,6 +111,24 @@ select:focus-visible, .btn:focus-visible, .knob:focus-visible, input:focus-visib
 .section h2 { margin: 0 14px; padding: 9px 0; width: calc(100% - 28px); text-align: center; font: 700 12px var(--font); letter-spacing: 1px; color: var(--gold); border-bottom: 1px solid var(--edge); }
 .knobs { display: flex; justify-content: space-around; width: 100%; padding-top: 12px; }
 .small-select { height: 26px; width: 80px; margin-top: 6px; font-size: 13px; }
+
+/* comando de texto e trechos */
+.command { background: rgba(0,0,0,.35); border: 1px solid var(--edge); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
+.timeline canvas { width: 100%; height: 90px; display: block; background: #0b0b0c; border-radius: 6px; cursor: crosshair; touch-action: none; }
+.sel-info { display: flex; align-items: center; gap: 10px; margin: 6px 0 10px; color: var(--gold); font-size: 12.5px; min-height: 26px; }
+.btn.mini { height: 24px; padding: 0 10px; font-size: 12px; }
+.cmd-row { display: flex; gap: 8px; }
+.cmd-row input { flex: 1; min-width: 0; height: 36px; padding: 0 12px; font: 14px var(--font); color: var(--text); background: #0b0b0c; border: 1px solid var(--gold-dark); border-radius: 6px; }
+.cmd-row input::placeholder { color: var(--dim); }
+.cmd-row .btn { height: 36px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.chips .btn { height: 28px; font-size: 12.5px; padding: 0 12px; }
+.cmd-reply { margin: 10px 0 0; font-size: 13px; color: var(--text); min-height: 18px; }
+.regions { list-style: none; margin: 8px 0 0; padding: 0; }
+.regions:empty { display: none; }
+.regions li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid #1d1c20; font-size: 13px; }
+.regions li span { flex: 1; }
+.regions li b { color: var(--gold); font-weight: 600; }
 
 /* IA Mix */
 .btn.ai { color: var(--gold); border-color: var(--gold-dark); }

@@ -21,6 +21,7 @@ public:
         lp1.set (Biquad::LowPass, fs, 1000.0, 0.54); lp2.set (Biquad::LowPass, fs, 1000.0, 1.31);
         detBuf.assign (detSize, 0.0f);
         winLen = (int) std::lround (0.040 * fs);
+        lockCoef = (float) (1.0 - std::exp (-1.0 / (0.03 * fs)));
         lineSize = 1; while (lineSize < winLen * 2 + 8) lineSize <<= 1;
         line[0].assign ((size_t) lineSize, 0.0f); line[1].assign ((size_t) lineSize, 0.0f);
         reset();
@@ -32,13 +33,16 @@ public:
         std::fill (line[0].begin(), line[0].end(), 0.0f); std::fill (line[1].begin(), line[1].end(), 0.0f);
         lp1.reset(); lp2.reset();
         detPos = 0; decimCount = 0; hopCount = 0; writePos = 0;
-        phase = 0.0; curSemis = 0.0f; targetSemis = 0.0f; ratio = 1.0;
+        phase = 0.0; curSemis = 0.0f; targetSemis = 0.0f; ratio = 1.0; lock = 1.0f;
         lastF0 = 0.0f;
     }
 
     void setParams (float amountIn, int keyIn) { amount = std::clamp (amountIn, 0.0f, 1.0f); key = keyIn; }
+    // transposição fixa em semitons (efeito "voz grave/fina") e modo sempre ligado (latência constante)
+    void setShift (float semis) { shift = std::clamp (semis, -12.0f, 12.0f); }
+    void setAlwaysOn (bool on)  { alwaysOn = on; }
 
-    bool isActive() const { return amount > 0.001f; }
+    bool isActive() const { return amount > 0.001f || std::abs (shift) > 0.01f || alwaysOn; }
     float detectedF0() const { return lastF0; }
     float correctionSemis() const { return curSemis; }
 
@@ -64,12 +68,16 @@ public:
         for (int ch = 0; ch < numChannels; ++ch) line[ch][(size_t) writePos] = x[ch];
 
         phase += (1.0 - ratio) / winLen;
-        if (std::abs (ratio - 1.0) < 2.0e-4)            // sem correção: volta devagar a uma leitura só (evita filtro pente)
-            phase += (0.5 - phase) * 0.0005;
         phase -= std::floor (phase);
+        // sem correção, as duas leituras ficam paradas e somadas fariam um filtro pente: cruza o ganho
+        // para uma leitura só (mudar ganho não muda a afinação; mudar o atraso mudaria)
+        lock += ((std::abs (ratio - 1.0) < 2.0e-4 ? 1.0f : 0.0f) - lock) * lockCoef;
         const double p2 = phase + 0.5 - std::floor (phase + 0.5);
-        const float g1 = (float) (0.5 - 0.5 * std::cos (2.0 * pi * phase));
-        const float g2 = 1.0f - g1;
+        float g1 = (float) (0.5 - 0.5 * std::cos (2.0 * pi * phase));
+        float g2 = 1.0f - g1;
+        const float keep1 = g1 >= g2 ? 1.0f : 0.0f;
+        g1 += lock * (keep1 - g1);
+        g2 += lock * ((1.0f - keep1) - g2);
         for (int ch = 0; ch < numChannels; ++ch)
             x[ch] = g1 * read (ch, 1.0 + phase * winLen) + g2 * read (ch, 1.0 + p2 * winLen);
 
@@ -136,18 +144,18 @@ private:
         }
         lastF0 = f0;
 
-        if (f0 > 0.0f)
+        if (f0 > 0.0f && amount > 0.001f)
         {
             const float midi = 69.0f + 12.0f * std::log2 (f0 / 440.0f);
-            targetSemis = nearestAllowed (midi) - midi;
+            targetSemis = nearestAllowed (midi) - midi + shift;
             // velocidade: ~400 ms (natural) até ~1 ms (robótico)
             const double tau = 0.4 * std::pow (1.0 - amount, 2.5) + 0.001;
             smoothCoef = (float) (1.0 - std::exp (-1.0 / (tau * fs)));
         }
         else
         {
-            targetSemis = 0.0f;                               // sem voz: volta devagar ao natural
-            smoothCoef = (float) (1.0 - std::exp (-1.0 / (0.08 * fs)));
+            targetSemis = shift;                              // sem correção: só a transposição (ou volta ao natural)
+            smoothCoef = (float) (1.0 - std::exp (-1.0 / ((std::abs (shift) > 0.01f ? 0.02 : 0.08) * fs)));
         }
         (void) hopSec;
     }
@@ -179,7 +187,9 @@ private:
     std::vector<float> line[2];
     double phase = 0.0, ratio = 1.0;
     float curSemis = 0.0f, targetSemis = 0.0f, smoothCoef = 0.001f, lastF0 = 0.0f;
+    float lock = 1.0f, lockCoef = 0.001f;
 
-    float amount = 0.0f;
+    float amount = 0.0f, shift = 0.0f;
+    bool alwaysOn = false;
     int key = 0;
 };

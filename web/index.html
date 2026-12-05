@@ -40,6 +40,21 @@
       <span class="status" id="status">Abra um áudio ou ligue o microfone.</span>
     </section>
 
+    <section class="command" aria-label="Comando de texto e efeitos por trecho">
+      <div class="timeline" id="timeline" hidden>
+        <canvas id="wave" height="90" aria-label="Forma de onda: arraste para selecionar um trecho, clique para ir até um ponto"></canvas>
+        <div class="sel-info"><span id="selInfo">Arraste sobre a onda para selecionar um trecho.</span>
+          <button class="btn mini" id="selClear" hidden>Sem trecho</button></div>
+      </div>
+      <div class="cmd-row">
+        <input id="cmdInput" type="text" autocomplete="off" placeholder="Escreva o efeito: adicione um delay · voz de rádio · mais brilho · voz robótica de 0:10 até 0:15" aria-label="Comando de texto">
+        <button class="btn gold" id="cmdApply">Aplicar</button>
+      </div>
+      <div class="chips" id="cmdChips"></div>
+      <p class="cmd-reply" id="cmdReply">Com um trecho selecionado, o efeito entra só nele. Sem trecho, o texto ajusta a voz inteira.</p>
+      <ul class="regions" id="regionList"></ul>
+    </section>
+
     <section class="main-panel">
       <div class="vu-wrap" title="Mostra o quanto o AURA está trabalhando (redução de ganho)">
         <canvas id="vu" width="600" height="420" aria-label="VU de redução de ganho"></canvas>

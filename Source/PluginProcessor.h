@@ -73,6 +73,12 @@ public:
     void applyMix (const ChainSettings& s); // aplica todos os knobs escolhidos pela IA
     void applyValues (const std::vector<std::pair<juce::String, float>>& values); // aplica só os knobs indicados
 
+    // ---- efeitos por trecho (tempos em segundos na linha do tempo da DAW) ----
+    std::vector<Region> getRegions() const;
+    void setRegions (const std::vector<Region>& r);   // thread da interface
+    double hostTimeSeconds() const  { return lastHostTime.load(); }
+    bool hostIsPlaying() const      { return lastHostPlaying.load(); }
+
 private:
     float get (const char* id) const { return apvts.getRawParameterValue (id)->load(); }
 
@@ -84,6 +90,12 @@ private:
     std::atomic<bool> capturing { false };
     std::atomic<float> captureLevel { 0.0f };
     double currentSampleRate = 44100.0;
+
+    std::vector<Region> regionsUi;         // cópia da interface
+    RegionList regionsShared;              // cópia lida pelo áudio (protegida por regionLock)
+    juce::SpinLock regionLock;
+    std::atomic<double> lastHostTime { 0.0 };
+    std::atomic<bool> lastHostPlaying { false };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AuraVocalProcessor)
 };
