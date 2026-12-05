@@ -62,11 +62,28 @@ public:
     juce::AudioProcessorValueTreeState apvts;
     VocalChain chain;
 
+    // ---- IA MIX: captura da voz que entra no plugin ----
+    static constexpr double captureSeconds = 12.0;
+    void startCapture();
+    void stopCapture()                      { capturing.store (false); }
+    bool isCapturing() const                { return capturing.load(); }
+    float captureProgress() const;          // 0..1
+    float captureInputLevel() const         { return captureLevel.load(); }
+    std::vector<float> takeCapture (double& sampleRateOut);
+    void applyMix (const ChainSettings& s); // aplica todos os knobs escolhidos pela IA
+    void applyValues (const std::vector<std::pair<juce::String, float>>& values); // aplica só os knobs indicados
+
 private:
     float get (const char* id) const { return apvts.getRawParameterValue (id)->load(); }
 
     int currentPreset = 0;
     double lastBpm = 120.0;
+
+    std::vector<float> captureBuffer;
+    std::atomic<int> captureWrite { 0 };
+    std::atomic<bool> capturing { false };
+    std::atomic<float> captureLevel { 0.0f };
+    double currentSampleRate = 44100.0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AuraVocalProcessor)
 };

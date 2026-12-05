@@ -29,6 +29,7 @@ public:
         setColour (juce::TooltipWindow::backgroundColourId, juce::Colour (0xff0b0b0c));
         setColour (juce::TooltipWindow::textColourId, text);
         setColour (juce::TooltipWindow::outlineColourId, goldDark);
+        setColour (juce::ScrollBar::thumbColourId, goldDark);
         setColour (juce::TextButton::buttonColourId, juce::Colour (0xff0b0b0c));
         setColour (juce::TextButton::textColourOffId, textDim);
         setColour (juce::TextButton::textColourOnId, text);

@@ -23,7 +23,22 @@ Entrada → **CLEAN** → **TONE** → **CONTROL** → **SPACE** → **MASTER** 
 | SPACE   | Delay    | Delay ping-pong sincronizado ao BPM (1/4, 1/8, 1/8 D, 1/16) |
 | MASTER  | Input / Output / Mix | Ganho de entrada, volume final e mistura com o sinal original; limitador de pico em −0,5 dBFS |
 
-Extras: 22 presets por estilo, VU de redução de ganho, medidores IN/OUT e BYPASS.
+Extras: 25 presets por estilo, VU de redução de ganho, medidores IN/OUT e BYPASS.
+
+## IA MIX (produtor automático)
+
+Botão **IA MIX** no plugin (funciona dentro do Cubase, FL Studio, REAPER etc.) e **✨ IA Mix** na web.
+A IA escuta ~12 s da voz, analisa e ajusta todos os knobs, explicando cada decisão:
+
+- **Análise:** equilíbrio de graves/médios/agudos (1/3 de oitava), nível, variação de volume, ruído de fundo,
+  grave sujo abaixo de 80 Hz, sibilância, nota média da voz, desvio de afinação e **tom da música**
+  (perfis de Krumhansl-Kessler; só escolhe o tom com confiança alta, senão usa Cromático).
+- **Decisão:** busca os valores de Clarity/Warmth/Presence/Air que levam a voz até a curva-alvo do estilo
+  (curvas medidas em vozes finalizadas de referência), regra de produtor para o corte de graves
+  (nunca acima de ~60% da nota da voz), De-Ess pela sibilância prevista, compressão pela dinâmica,
+  e afinação/espaço pelo estilo (Natural, Trap/Auto-Tune, Funk, Pop, Sertanejo/Pagode/Gospel, Podcast).
+- Roda 100% no computador, sem internet. Código: `Source/VocalAssistant.h` e `web/assistant.js`;
+  teste: `Tests/AssistTest.cpp`.
 
 ## Versão web
 

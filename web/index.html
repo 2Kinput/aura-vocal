@@ -34,6 +34,7 @@
         <input type="file" id="fileInput" accept="audio/*" hidden>
       </label>
       <button class="btn" id="playBtn" disabled>▶ Tocar</button>
+      <button class="btn ai" id="aiBtn" title="A IA escuta a sua voz e ajusta todos os knobs como um produtor">✨ IA Mix</button>
       <button class="btn gold" id="exportBtn" disabled title="Baixa a voz tratada em WAV">⬇ Exportar WAV</button>
       <label class="bpm">BPM <input type="number" id="bpm" min="30" max="300" value="120"></label>
       <span class="status" id="status">Abra um áudio ou ligue o microfone.</span>
@@ -69,6 +70,25 @@
 
     <footer class="flow">ENTRADA → CLEAN → TUNE → TONE → CONTROL → SPACE → MASTER → SAÍDA</footer>
   </main>
+
+  <dialog id="aiDialog" class="ai-dialog" aria-labelledby="aiTitle">
+    <h2 id="aiTitle">✨ IA Mix</h2>
+    <p class="ai-sub">Seu produtor automático: escuta a voz, sugere a mixagem e você escolhe o que aplicar.</p>
+    <div class="ai-row">
+      <label for="aiStyle">Estilo</label>
+      <select id="aiStyle"></select>
+      <button class="btn gold" id="aiAnalyse">Analisar minha voz</button>
+    </div>
+    <p class="ai-status" id="aiStatus">Grave sua voz (⏺ Gravar) ou abra um áudio, depois clique em Analisar.</p>
+    <div class="ai-list" id="aiList"></div>
+    <div class="ai-actions">
+      <button class="btn" id="aiAll" disabled>Marcar tudo</button>
+      <button class="btn" id="aiNone" disabled>Desmarcar tudo</button>
+      <span class="ai-spacer"></span>
+      <button class="btn gold" id="aiApply" disabled>Aplicar selecionadas</button>
+      <button class="btn" id="aiClose">Fechar</button>
+    </div>
+  </dialog>
 
   <script type="module" src="app.js"></script>
 </body>

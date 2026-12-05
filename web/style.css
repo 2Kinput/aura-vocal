@@ -111,6 +111,29 @@ select:focus-visible, .btn:focus-visible, .knob:focus-visible, input:focus-visib
 .knobs { display: flex; justify-content: space-around; width: 100%; padding-top: 12px; }
 .small-select { height: 26px; width: 80px; margin-top: 6px; font-size: 13px; }
 
+/* IA Mix */
+.btn.ai { color: var(--gold); border-color: var(--gold-dark); }
+.ai-dialog { width: min(680px, calc(100vw - 32px)); background: #141416; color: var(--text); border: 1px solid var(--gold-dark); border-radius: 12px; padding: 20px 22px; }
+.ai-dialog::backdrop { background: rgba(0,0,0,.7); }
+.ai-dialog h2 { margin: 0; color: var(--gold); font-size: 22px; }
+.ai-sub { margin: 4px 0 14px; color: var(--dim); font-size: 13px; }
+.ai-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ai-row label { font: 700 13px var(--font); }
+.ai-row select { flex: 1; min-width: 200px; }
+.ai-status { color: var(--dim); font-size: 13px; margin: 12px 0 8px; }
+.ai-list { background: #0b0b0c; border: 1px solid var(--edge); border-radius: 8px; max-height: 360px; overflow: auto; padding: 10px 12px; font-size: 13.5px; line-height: 1.45; }
+.ai-list:empty { display: none; }
+.ai-general { color: var(--gold); margin: 0 0 6px; font-size: 13px; }
+.ai-item { display: grid; grid-template-columns: 22px 1fr; gap: 2px 8px; padding: 8px 0; border-top: 1px solid #1d1c20; cursor: pointer; }
+.ai-item:first-of-type { border-top: 0; }
+.ai-item input { width: 17px; height: 17px; margin: 2px 0 0; accent-color: var(--gold); cursor: pointer; }
+.ai-item .t { font-weight: 700; }
+.ai-item .v { color: var(--gold); font-weight: 600; margin-left: 6px; }
+.ai-item .w { grid-column: 2; color: var(--dim); font-size: 12.5px; }
+.ai-item.off .t, .ai-item.off .v { opacity: .45; }
+.ai-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.ai-spacer { flex: 1; }
+
 /* knobs */
 .knob-box { display: flex; flex-direction: column; align-items: center; user-select: none; -webkit-user-select: none; min-width: 64px; }
 .knob { cursor: ns-resize; touch-action: none; border-radius: 50%; }

@@ -240,10 +240,20 @@ AuraVocalEditor::AuraVocalEditor (AuraVocalProcessor& p)
     bypassAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (p.apvts, ParamIDs::bypass, bypassButton);
     addAndMakeVisible (bypassButton);
 
+    // IA MIX
+    aiButton.setTooltip (u8 ("IA MIX: a IA escuta a sua voz e ajusta todos os knobs como um produtor."));
+    aiButton.setColour (juce::TextButton::textColourOffId, AuraColours::gold);
+    aiButton.onClick = [this] { aiPanel.setVisible (true); aiPanel.toFront (true); };
+    addAndMakeVisible (aiButton);
+
     vu.setTooltip (u8 ("Mostra o quanto o AURA está trabalhando (redução de ganho)."));
     addAndMakeVisible (vu);
     addAndMakeVisible (inMeter);
     addAndMakeVisible (outMeter);
+
+    // painel da IA por cima de tudo (adicionado por último)
+    aiPanel.setComponentID ("aiPanel");
+    addChildComponent (aiPanel);
 
     setSize (editorW, editorH);
     startTimerHz (30);
@@ -359,6 +369,8 @@ void AuraVocalEditor::resized()
     prevPreset.setBounds (presetBox.getX() - 36, 16, 30, 30);
     nextPreset.setBounds (presetBox.getRight() + 6, 16, 30, 30);
     bypassButton.setBounds (getWidth() - 30 - 100, 16, 100, 30);
+    aiButton.setBounds (bypassButton.getX() - 10 - 110, 16, 110, 30);
+    aiPanel.setBounds (getLocalBounds());
 
     // painel principal
     mainPanel = { 24, 64, getWidth() - 48, 256 };

@@ -89,7 +89,64 @@ bool AuraVocalProcessor::isBusesLayoutSupported (const BusesLayout& layouts) con
 
 void AuraVocalProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    capturing.store (false);
+    currentSampleRate = sampleRate;
+    captureBuffer.assign ((size_t) (captureSeconds * sampleRate), 0.0f);
+    captureWrite.store (0);
     chain.prepare (sampleRate, samplesPerBlock);
+}
+
+void AuraVocalProcessor::startCapture()
+{
+    captureWrite.store (0);
+    captureLevel.store (0.0f);
+    capturing.store (! captureBuffer.empty());
+}
+
+float AuraVocalProcessor::captureProgress() const
+{
+    return captureBuffer.empty() ? 0.0f : (float) captureWrite.load() / (float) captureBuffer.size();
+}
+
+std::vector<float> AuraVocalProcessor::takeCapture (double& sampleRateOut)
+{
+    capturing.store (false);
+    sampleRateOut = currentSampleRate;
+    const int n = juce::jmin (captureWrite.load(), (int) captureBuffer.size());
+    return std::vector<float> (captureBuffer.begin(), captureBuffer.begin() + n);
+}
+
+void AuraVocalProcessor::applyValues (const std::vector<std::pair<juce::String, float>>& values)
+{
+    for (auto& [id, value] : values)
+        if (auto* param = apvts.getParameter (id))
+            param->setValueNotifyingHost (param->convertTo0to1 (value));
+}
+
+void AuraVocalProcessor::applyMix (const ChainSettings& s)
+{
+    auto set = [this] (const char* id, float value)
+    {
+        if (auto* param = apvts.getParameter (id))
+            param->setValueNotifyingHost (param->convertTo0to1 (value));
+    };
+    set (ParamIDs::input,    s.inputDb);
+    set (ParamIDs::magic,    s.magic);
+    set (ParamIDs::tune,     s.tune);
+    set (ParamIDs::tuneKey,  (float) s.tuneKey);
+    set (ParamIDs::clean,    s.clean);
+    set (ParamIDs::deess,    s.deess);
+    set (ParamIDs::clarity,  s.clarity);
+    set (ParamIDs::warmth,   s.warmth);
+    set (ParamIDs::presence, s.presence);
+    set (ParamIDs::air,      s.air);
+    set (ParamIDs::comp,     s.comp);
+    set (ParamIDs::density,  s.density);
+    set (ParamIDs::reverb,   s.reverb);
+    set (ParamIDs::delay,    s.delay);
+    set (ParamIDs::delayDiv, (float) s.delayDiv);
+    set (ParamIDs::output,   s.outputDb);
+    set (ParamIDs::mix,      s.mix);
 }
 
 void AuraVocalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -98,6 +155,26 @@ void AuraVocalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
 
     for (int ch = getTotalNumInputChannels(); ch < getTotalNumOutputChannels(); ++ch)
         buffer.clear (ch, 0, buffer.getNumSamples());
+
+    // IA MIX: guarda a voz que entra (antes do processamento)
+    if (capturing.load())
+    {
+        const int numCh = juce::jmin (2, buffer.getNumChannels());
+        int w = captureWrite.load();
+        const int cap = (int) captureBuffer.size();
+        float pk = captureLevel.load() * 0.9f;
+        for (int i = 0; i < buffer.getNumSamples() && w < cap; ++i)
+        {
+            float m = 0.0f;
+            for (int ch = 0; ch < numCh; ++ch) m += buffer.getSample (ch, i);
+            m /= (float) juce::jmax (1, numCh);
+            captureBuffer[(size_t) w++] = m;
+            pk = juce::jmax (pk, std::abs (m));
+        }
+        captureLevel.store (pk);
+        captureWrite.store (w);
+        if (w >= cap) capturing.store (false);
+    }
 
     if (auto* ph = getPlayHead())
         if (auto pos = ph->getPosition())

@@ -2,7 +2,7 @@
 ; Gerar:  ISCC.exe Installer\AuraVocal.iss   (ou rode build-installer.ps1)
 
 #define AppName      "AURA Vocal"
-#define AppVersion   "1.0.0"
+#define AppVersion   "1.1.0"
 #define AppPublisher "Aura Audio"
 #define BuildDir     "..\build\AuraVocal_artefacts\Release"
 

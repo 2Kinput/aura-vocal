@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(AuraVocal VERSION 1.0.0)
+project(AuraVocal VERSION 1.1.0)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -52,7 +52,7 @@ endif()
 target_link_libraries(AuraDspTest PRIVATE juce::juce_audio_basics juce::juce_recommended_config_flags)
 
 # Análise antes/depois e calibração
-foreach (tool LiftAnalyze LiftMatch LiftDeep)
+foreach (tool LiftAnalyze LiftMatch LiftDeep AssistTest)
     juce_add_console_app(${tool} PRODUCT_NAME "${tool}")
     target_compile_definitions(${tool} PRIVATE JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
     if (MSVC)
@@ -62,6 +62,7 @@ foreach (tool LiftAnalyze LiftMatch LiftDeep)
 endforeach()
 target_sources(LiftAnalyze PRIVATE Tests/LiftAnalyze.cpp)
 target_sources(LiftDeep PRIVATE Tests/LiftDeep.cpp)
+target_sources(AssistTest PRIVATE Tests/AssistTest.cpp)
 
 # Mini-host: processa arquivos pelo VST3 instalado
 juce_add_console_app(HostRender PRODUCT_NAME "HostRender")

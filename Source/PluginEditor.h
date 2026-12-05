@@ -2,6 +2,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PluginProcessor.h"
 #include "AuraLookAndFeel.h"
+#include "AiMixPanel.h"
 
 // Knob com nome e valor
 class Knob : public juce::Component
@@ -67,7 +68,8 @@ private:
 
     juce::ComboBox presetBox, delayDivBox, tuneKeyBox;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> tuneKeyAttachment;
-    juce::TextButton prevPreset { "<" }, nextPreset { ">" }, bypassButton { "BYPASS" };
+    juce::TextButton prevPreset { "<" }, nextPreset { ">" }, bypassButton { "BYPASS" }, aiButton { "IA MIX" };
+    AiMixPanel aiPanel { proc };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> delayDivAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAttachment;
 

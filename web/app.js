@@ -1,4 +1,5 @@
 import { PRESETS } from './presets.js';
+import { STYLES, analyse as aiAnalyse, suggest as aiSuggest } from './assistant.js';
 
 // ---------- estado ----------
 const DEFAULTS = {
@@ -500,6 +501,89 @@ exportBtn.onclick = async () => {
     statusEl.textContent = 'Falha ao exportar: ' + (err.message || err);
   }
   exportBtn.disabled = false;
+};
+
+// ---------- IA Mix ----------
+const aiDialog = document.getElementById('aiDialog'), aiStyle = document.getElementById('aiStyle');
+const aiStatus = document.getElementById('aiStatus'), aiList = document.getElementById('aiList'), aiApply = document.getElementById('aiApply');
+const aiAll = document.getElementById('aiAll'), aiNone = document.getElementById('aiNone');
+STYLES.forEach((st, i) => aiStyle.add(new Option(st.name, i)));
+aiStyle.value = 1;
+let aiAnalysis = null, aiResult = null;
+
+function updateAiApply() {
+  const n = aiResult ? aiResult.items.filter((it) => it.selected).length : 0;
+  aiApply.disabled = n === 0;
+  aiApply.textContent = `Aplicar selecionadas (${n})`;
+}
+
+function renderSuggestions() {
+  const els = [];
+  for (const t of [...aiResult.notes, 'Ao aplicar, o MAGIC vai para 8 (os valores sugeridos valem exatamente nesse ponto).']) {
+    const p = document.createElement('p'); p.className = 'ai-general'; p.textContent = t; els.push(p);
+  }
+  aiResult.items.forEach((it) => {
+    const row = document.createElement('label'); row.className = 'ai-item';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = it.selected;
+    const head = document.createElement('span');
+    const t = document.createElement('span'); t.className = 't'; t.textContent = it.title;
+    const v = document.createElement('span'); v.className = 'v'; v.textContent = it.value;
+    head.append(t, v);
+    const w = document.createElement('span'); w.className = 'w'; w.textContent = it.why;
+    cb.onchange = () => { it.selected = cb.checked; row.classList.toggle('off', !cb.checked); updateAiApply(); };
+    row.append(cb, head, w);
+    els.push(row);
+  });
+  aiList.replaceChildren(...els);
+  aiAll.disabled = aiNone.disabled = false;
+  updateAiApply();
+}
+
+function showSuggestion() {
+  aiResult = aiSuggest(aiAnalysis, +aiStyle.value, fileBuffer.sampleRate);
+  renderSuggestions();
+  aiStatus.textContent = `Análise pronta (${aiAnalysis.voicedSeconds.toFixed(1)} s de voz). Marque o que quiser e clique em Aplicar selecionadas.`;
+}
+
+const setAllAi = (on) => { if (!aiResult) return; aiResult.items.forEach((it) => { it.selected = on; }); renderSuggestions(); };
+aiAll.onclick = () => setAllAi(true);
+aiNone.onclick = () => setAllAi(false);
+
+document.getElementById('aiBtn').onclick = () => {
+  aiStatus.textContent = fileBuffer
+    ? `Pronto para analisar "${fileName}" (${fileBuffer.duration.toFixed(1)} s).`
+    : 'Grave sua voz (⏺ Gravar) ou abra um áudio, depois clique em Analisar.';
+  aiDialog.showModal();
+};
+document.getElementById('aiClose').onclick = () => aiDialog.close();
+aiStyle.onchange = () => { if (aiAnalysis && aiAnalysis.ok) showSuggestion(); };
+
+document.getElementById('aiAnalyse').onclick = () => {
+  if (!fileBuffer) { aiStatus.textContent = 'Primeiro grave sua voz (⏺ Gravar) ou abra um áudio (📁).'; return; }
+  aiStatus.textContent = 'Ouvindo e analisando a sua voz...';
+  aiApply.disabled = true; aiList.replaceChildren();
+  setTimeout(() => {   // deixa a mensagem aparecer antes do cálculo
+    const ch = fileBuffer.numberOfChannels, len = Math.min(fileBuffer.length, Math.round(fileBuffer.sampleRate * 60));
+    const mono = new Float32Array(len);
+    for (let c = 0; c < ch; c++) { const d = fileBuffer.getChannelData(c); for (let i = 0; i < len; i++) mono[i] += d[i] / ch; }
+    aiAnalysis = aiAnalyse(mono, fileBuffer.sampleRate);
+    if (!aiAnalysis.ok) { aiStatus.textContent = 'Não ouvi voz suficiente (preciso de pelo menos 2 segundos cantando). Tente outra gravação.'; return; }
+    showSuggestion();
+  }, 30);
+};
+
+aiApply.onclick = () => {
+  const chosen = aiResult.items.filter((it) => it.selected);
+  if (!chosen.length) return;
+  const values = { magic: 0.8 };
+  chosen.forEach((it) => Object.assign(values, it.params));
+  for (const [k, v] of Object.entries(values)) {
+    settings[k] = v;
+    if (knobs[k]) knobs[k].set(v, false);
+  }
+  keySel.value = settings.tuneKey; delaySel.value = settings.delayDiv;
+  pushSettings(); save();
+  aiStatus.textContent = `${chosen.length} sugestões aplicadas! Aperte Tocar e compare no BYPASS. Você ainda pode ajustar qualquer knob.`;
 };
 
 function encodeWav(buffer) {
